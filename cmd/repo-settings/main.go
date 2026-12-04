@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/Depthmark/repositories-settings/internal/config"
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
@@ -21,6 +22,8 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/oidc"
 	"github.com/Depthmark/repositories-settings/internal/reconciler"
 	"github.com/Depthmark/repositories-settings/internal/server"
+	"github.com/depthmark/go-ghkit"
+	"github.com/depthmark/go-ghkit/webhook"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -31,10 +34,10 @@ func main() {
 	addr := env("ADDR", ":8080")
 	apiURL := env("GITHUB_API_URL", "https://api.github.com")
 	allowUnauthenticated := os.Getenv("ALLOW_UNAUTHENTICATED") == "1"
-	webhookSecret := os.Getenv("WEBHOOK_SECRET")
 	apiToken := os.Getenv("API_TOKEN")
-	if !allowUnauthenticated && webhookSecret == "" {
-		log.Error("WEBHOOK_SECRET is required (set ALLOW_UNAUTHENTICATED=1 to opt out for dev)")
+	webhookVerifier, err := buildWebhookVerifier()
+	if err != nil {
+		log.Error("webhook configuration", "error", err)
 		os.Exit(1)
 	}
 
@@ -92,12 +95,26 @@ func main() {
 			log.Error("load private key", "error", err)
 			os.Exit(1)
 		}
-		key, err := ghclient.ParsePrivateKey(pem)
+		signer, err := ghkit.NewPEMSigner(pem)
 		if err != nil {
 			log.Error("parse private key", "error", err)
 			os.Exit(1)
 		}
-		auth = ghclient.NewAppAuth(appID, key, apiURL, nil)
+		app, err := ghkit.New(ghkit.AppID(appID), signer, ghkit.WithBaseURL(apiURL))
+		if err != nil {
+			log.Error("GitHub App configuration", "error", err)
+			os.Exit(1)
+		}
+		// Sign one App JWT now, so a key that cannot sign stops the
+		// service here rather than failing every call to GitHub later.
+		primeCtx, cancelPrime := context.WithTimeout(context.Background(), 10*time.Second)
+		err = app.Prime(primeCtx)
+		cancelPrime()
+		if err != nil {
+			log.Error("GitHub App key cannot sign", "error", err)
+			os.Exit(1)
+		}
+		auth = ghclient.NewAppAuth(app)
 	}
 
 	limiter := ghclient.NewRateLimiter(log, ghclient.Options{Concurrency: 10})
@@ -153,12 +170,12 @@ func main() {
 	}
 
 	srv := server.New(addr, server.Deps{
-		Logger:        log,
-		Client:        cl,
-		Reconciler:    rec,
-		WebhookSecret: []byte(webhookSecret),
-		APIToken:      apiToken,
-		OIDC:          verifier,
+		Logger:          log,
+		Client:          cl,
+		Reconciler:      rec,
+		WebhookVerifier: webhookVerifier,
+		APIToken:        apiToken,
+		OIDC:            verifier,
 
 		AllowUnauthenticated: allowUnauthenticated,
 		Registry:             registry,
@@ -260,6 +277,22 @@ func env(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// buildWebhookVerifier builds the /webhook verifier from WEBHOOK_SECRET and,
+// while a new secret is rolled out, WEBHOOK_SECRET_NEXT. The secret is
+// required whatever ALLOW_UNAUTHENTICATED says: an unsigned delivery can
+// trigger a reconcile (go/standards/github.md, github/4).
+func buildWebhookVerifier() (*webhook.Verifier, error) {
+	current := os.Getenv("WEBHOOK_SECRET")
+	if current == "" {
+		return nil, errors.New("WEBHOOK_SECRET is required, even with ALLOW_UNAUTHENTICATED=1: /webhook verifies every delivery")
+	}
+	secrets := [][]byte{[]byte(current)}
+	if next := os.Getenv("WEBHOOK_SECRET_NEXT"); next != "" {
+		secrets = append(secrets, []byte(next))
+	}
+	return webhook.NewVerifier(server.MaxWebhookBody, secrets...)
 }
 
 // loadPrivateKey returns the App's PEM, preferring an inline value

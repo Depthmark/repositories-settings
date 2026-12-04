@@ -2,11 +2,7 @@ package server
 
 import (
 	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,23 +25,6 @@ func TestHealthAndReady(t *testing.T) {
 	s.httpSrv.Handler.ServeHTTP(rr2, req2)
 	if rr2.Code != 200 {
 		t.Fatalf("/readyz status %d", rr2.Code)
-	}
-}
-
-func TestVerifyHMAC_GoodAndBad(t *testing.T) {
-	secret := []byte("topsecret")
-	body := []byte(`{"x":1}`)
-	mac := hmac.New(sha256.New, secret)
-	mac.Write(body)
-	good := "sha256=" + hex.EncodeToString(mac.Sum(nil))
-	if !verifyHMAC(secret, body, good) {
-		t.Fatal("good signature rejected")
-	}
-	if verifyHMAC(secret, body, "sha256=deadbeef") {
-		t.Fatal("bad signature accepted")
-	}
-	if verifyHMAC(secret, body, "") {
-		t.Fatal("empty signature accepted")
 	}
 }
 
@@ -220,18 +199,6 @@ func TestAuthorize_RequiresExactBearerOrExplicitDevOptIn(t *testing.T) {
 	// only covers the case where no credential is configured at all.
 	if allowed(Deps{Logger: logger.Discard(), APIToken: "topsecret", AllowUnauthenticated: true}, "wrong") {
 		t.Fatal("dev opt-in let a wrong token through")
-	}
-}
-
-func TestWebhook_RejectsBadSig(t *testing.T) {
-	s := New(":0", Deps{Logger: logger.Discard(), WebhookSecret: []byte("s")})
-	req := httptest.NewRequest(http.MethodPost, "/webhook", io.NopCloser(strings.NewReader("{}")))
-	req.Header.Set("X-Hub-Signature-256", "sha256=00")
-	req.Header.Set("X-GitHub-Event", "push")
-	rr := httptest.NewRecorder()
-	s.httpSrv.Handler.ServeHTTP(rr, req)
-	if rr.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401, got %d", rr.Code)
 	}
 }
 

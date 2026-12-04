@@ -105,20 +105,18 @@ func newServerWithLogger(t *testing.T, gh *ghStub, settings func(context.Context
 		APIURL: gh.srv.URL, Limiter: rl, HTTPClient: gh.srv.Client(), Logger: logger.Discard(),
 	})
 	return New(":0", Deps{
-		Logger:               log,
-		Client:               cl,
-		Reconciler:           reconciler.New(logger.Discard()),
-		AllowUnauthenticated: true,
-		AppSlug:              "repo-settings",
-		Settings:             settings,
+		Logger:          log,
+		Client:          cl,
+		Reconciler:      reconciler.New(logger.Discard()),
+		WebhookVerifier: testVerifier(t),
+		AppSlug:         "repo-settings",
+		Settings:        settings,
 	})
 }
 
 func postWebhook(s *Server, event, payload string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewReader([]byte(payload)))
-	req.Header.Set("X-GitHub-Event", event)
 	rr := httptest.NewRecorder()
-	s.httpSrv.Handler.ServeHTTP(rr, req)
+	s.httpSrv.Handler.ServeHTTP(rr, newWebhookRequest(event, payload, testWebhookSecret))
 	return rr
 }
 

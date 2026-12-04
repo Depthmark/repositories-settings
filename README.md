@@ -135,15 +135,16 @@ as "unmanaged", and every PR check passes with 0 diffs).
 | ----------------- | ----------------------------------------------------------------------- |
 | `APP_ID`          | GitHub App ID                                                            |
 | `PRIVATE_KEY` or `PRIVATE_KEY_PATH` | The App's PEM, inline or as a file path. `PRIVATE_KEY` wins when both are set. |
-| `WEBHOOK_SECRET`  | HMAC secret. `/webhook` rejects every payload without a valid `X-Hub-Signature-256`. |
+| `WEBHOOK_SECRET`  | HMAC secret. `/webhook` refuses every delivery without a valid `X-Hub-Signature-256` (HMAC-SHA256 only), whatever `ALLOW_UNAUTHENTICATED` says. |
 | `OIDC_AUDIENCE` or `API_TOKEN` | At least one privileged-API credential. See [API authentication](#api-authentication). |
 
 `ALLOW_UNAUTHENTICATED=1` permits missing credentials for local development.
-With no webhook secret, unsigned webhooks are accepted; with no API
-credential, privileged API calls are accepted; with no `APP_ID`, the
-GitHub client runs anonymously. Supplied webhook secrets and static
-tokens are still checked, and a supplied App ID still requires a valid
-private key. Leave this switch unset in deployed environments.
+With no API credential, privileged API calls are accepted; with no
+`APP_ID`, the GitHub client runs anonymously. It never opens `/webhook`:
+`WEBHOOK_SECRET` stays required, since a delivery can trigger a reconcile.
+Supplied static tokens are still checked, and a supplied App ID still
+requires a valid private key. Leave this switch unset in deployed
+environments.
 
 ### Optional
 
@@ -152,6 +153,7 @@ private key. Leave this switch unset in deployed environments.
 | `ADDR`                 | `:8080`                  | HTTP listen address                                        |
 | `LOG_LEVEL`            | `info`                   | `debug` / `info` / `warn` / `error`                        |
 | `GITHUB_API_URL`       | `https://api.github.com` | GitHub Enterprise Server users override                    |
+| `WEBHOOK_SECRET_NEXT`  | (none)                   | The secret a rotation brings in. `/webhook` accepts a delivery signed with either secret, so GitHub's change and the rollout need not happen at once; move it to `WEBHOOK_SECRET` and unset it afterwards. |
 | `APP_SLUG`             | `repo-settings`          | The bot's @-name; used to recognise PR-comment commands    |
 | `ORG_ADMIN_REPO`       | (none)                   | Org admin repository. `owner/name` pins one; a bare `name` resolves inside each target's own owner. Unset means no org defaults and no policy enforcement. See [Org layering and policy](#org-layering-and-policy). |
 | `DISABLED_RESOURCES`   | (none)                   | CSV of resource keys the deployment refuses to manage (see [Disabling resources](#disabling-resources)) |
@@ -547,8 +549,11 @@ TypeScript parity harness.
 
 ## Differences from the TS service
 
-- **No Probot.** Plain `net/http.ServeMux`; webhooks and HMAC
-  verification are first-party.
+- **No Probot.** Plain `net/http.ServeMux`. Webhook verification and the
+  App's JWT and installation tokens come from
+  [`go-ghkit`](https://github.com/depthmark/go-ghkit): HMAC-SHA256 only,
+  a current and a next secret, and each token asks for the permissions
+  the installation holds.
 - **GitHub calls go through [`google/go-github`](https://github.com/google/go-github).**
   The SDK is mounted on our own `http.Client`, so it inherits the
   two-pool rate limiter, the conditional-GET cache, installation-token
