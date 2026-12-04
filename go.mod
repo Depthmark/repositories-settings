@@ -1,8 +1,9 @@
 module github.com/Depthmark/repositories-settings
 
-go 1.26.7
+go 1.26.11
 
 require (
+	github.com/depthmark/go-ghkit v0.2.1
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/go-github/v76 v76.0.0
 	github.com/prometheus/client_golang v1.25.0

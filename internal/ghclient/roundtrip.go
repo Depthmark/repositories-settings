@@ -53,13 +53,9 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.auth == nil || ci.owner == "" || req.Header.Get("Authorization") != "" {
 		return t.next.RoundTrip(req)
 	}
-	instID, err := t.auth.InstallationID(req.Context(), ci.owner)
+	tok, err := t.auth.Token(req.Context(), ci.owner)
 	if err != nil {
-		return nil, fmt.Errorf("resolving installation for %q: %w", ci.owner, err)
-	}
-	tok, err := t.auth.InstallationToken(req.Context(), instID)
-	if err != nil {
-		return nil, fmt.Errorf("minting installation token for %q: %w", ci.owner, err)
+		return nil, err
 	}
 	// RoundTrippers must not mutate the request they are given.
 	clone := req.Clone(req.Context())

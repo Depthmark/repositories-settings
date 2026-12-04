@@ -2,210 +2,93 @@ package ghclient
 
 import (
 	"context"
-	"crypto/rsa"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/depthmark/go-ghkit"
 	"golang.org/x/sync/singleflight"
 )
 
-// AppAuth knows how to mint App JWTs and trade them for installation
-// tokens. Mirrors github-sts/internal/github/app.go layout.
-type AppAuth struct {
-	appID      int64
-	privateKey *rsa.PrivateKey
-	apiURL     string
-	httpClient *http.Client
-	now        func() time.Time
+// installationTTL bounds how long an owner's installation, and the
+// permissions it holds, are reused before GitHub is asked again. An org
+// that accepts a newly requested permission is picked up within it.
+const installationTTL = 15 * time.Minute
 
-	jwtMu    sync.Mutex
-	jwtCache cachedJWT
+// AppAuth resolves the installation that owns an org and gets a token for
+// it through go-ghkit, which signs the App JWT and caches each token
+// (go/standards/github.md, github/2). It caches only the installations.
+type AppAuth struct {
+	app *ghkit.App
+	now func() time.Time
 
 	instMu    sync.RWMutex
 	instCache map[string]*cachedInstallation
 
-	tokenMu    sync.RWMutex
-	tokenCache map[int64]*cachedToken
-
 	sf singleflight.Group
 }
 
-type cachedJWT struct {
-	token     string
-	expiresAt time.Time
-}
-
 type cachedInstallation struct {
-	id        int64
+	inst      ghkit.Installation
 	fetchedAt time.Time
 }
 
-type cachedToken struct {
-	token     string
-	expiresAt time.Time
-}
-
-// NewAppAuth constructs an AppAuth. apiURL defaults to https://api.github.com.
-func NewAppAuth(appID int64, privateKey *rsa.PrivateKey, apiURL string, httpClient *http.Client) *AppAuth {
-	if apiURL == "" {
-		apiURL = "https://api.github.com"
-	}
-	if httpClient == nil {
-		httpClient = http.DefaultClient
-	}
+// NewAppAuth wraps app, which already holds the App ID, its signer and
+// the API base URL.
+func NewAppAuth(app *ghkit.App) *AppAuth {
 	return &AppAuth{
-		appID:      appID,
-		privateKey: privateKey,
-		apiURL:     strings.TrimRight(apiURL, "/"),
-		httpClient: httpClient,
-		now:        time.Now,
-		instCache:  map[string]*cachedInstallation{},
-		tokenCache: map[int64]*cachedToken{},
+		app:       app,
+		now:       time.Now,
+		instCache: map[string]*cachedInstallation{},
 	}
 }
 
-// AppJWT returns a current App JWT, signing a new one if the cached value
-// is within 60s of expiry. JWT lifetime is 10 minutes; we cache for 9.
-func (a *AppAuth) AppJWT() (string, error) {
-	a.jwtMu.Lock()
-	defer a.jwtMu.Unlock()
-	if a.jwtCache.token != "" && a.now().Before(a.jwtCache.expiresAt.Add(-1*time.Minute)) {
-		return a.jwtCache.token, nil
-	}
-	now := a.now()
-	claims := jwt.MapClaims{
-		"iat": now.Add(-60 * time.Second).Unix(),
-		"exp": now.Add(10 * time.Minute).Unix(),
-		"iss": fmt.Sprintf("%d", a.appID),
-	}
-	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
-	signed, err := tok.SignedString(a.privateKey)
-	if err != nil {
-		return "", fmt.Errorf("signing app jwt: %w", err)
-	}
-	a.jwtCache = cachedJWT{token: signed, expiresAt: now.Add(9 * time.Minute)}
-	return signed, nil
-}
-
-// InstallationID resolves the installation that owns the given org/user,
-// caching for 15 minutes. Concurrent lookups for the same scope are
-// deduplicated via singleflight.
-func (a *AppAuth) InstallationID(ctx context.Context, org string) (int64, error) {
+// Installation resolves the installation that owns org, caching it for
+// installationTTL. Concurrent lookups for the same org share one request.
+func (a *AppAuth) Installation(ctx context.Context, org string) (ghkit.Installation, error) {
 	a.instMu.RLock()
-	if entry, ok := a.instCache[org]; ok && a.now().Sub(entry.fetchedAt) < 15*time.Minute {
-		id := entry.id
+	if entry, ok := a.instCache[org]; ok && a.now().Sub(entry.fetchedAt) < installationTTL {
+		inst := entry.inst
 		a.instMu.RUnlock()
-		return id, nil
+		return inst, nil
 	}
 	a.instMu.RUnlock()
 
 	v, err, _ := a.sf.Do("inst:"+org, func() (any, error) {
-		return a.fetchInstallationID(ctx, org)
+		return a.app.OrgInstallation(ctx, org)
 	})
 	if err != nil {
-		return 0, err
+		return ghkit.Installation{}, fmt.Errorf("resolving the installation for %q: %w", org, err)
 	}
-	id := v.(int64)
+	inst := v.(ghkit.Installation)
 	a.instMu.Lock()
-	a.instCache[org] = &cachedInstallation{id: id, fetchedAt: a.now()}
+	a.instCache[org] = &cachedInstallation{inst: inst, fetchedAt: a.now()}
 	a.instMu.Unlock()
-	return id, nil
+	return inst, nil
 }
 
-func (a *AppAuth) fetchInstallationID(ctx context.Context, org string) (int64, error) {
-	jwtTok, err := a.AppJWT()
-	if err != nil {
-		return 0, err
-	}
-	url := fmt.Sprintf("%s/orgs/%s/installation", a.apiURL, org)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	req.Header.Set("Authorization", "Bearer "+jwtTok)
-	req.Header.Set("Accept", "application/vnd.github+json")
-
-	resp, err := a.httpClient.Do(req)
-	if err != nil {
-		return 0, fmt.Errorf("resolving installation for %q: %w", org, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusNotFound {
-		return 0, fmt.Errorf("github app is not installed on org %q", org)
-	}
-	if resp.StatusCode/100 != 2 {
-		body, _ := io.ReadAll(resp.Body)
-		return 0, fmt.Errorf("install lookup failed: %d %s", resp.StatusCode, string(body))
-	}
-	var v struct {
-		ID int64 `json:"id"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
-		return 0, fmt.Errorf("decoding installation lookup: %w", err)
-	}
-	if v.ID == 0 {
-		return 0, errors.New("installation id missing in response")
-	}
-	return v.ID, nil
-}
-
-// InstallationToken returns a cached installation access token, refreshing
-// if within 5 minutes of expiry.
-func (a *AppAuth) InstallationToken(ctx context.Context, installID int64) (string, error) {
-	a.tokenMu.RLock()
-	if entry, ok := a.tokenCache[installID]; ok && a.now().Add(5*time.Minute).Before(entry.expiresAt) {
-		tok := entry.token
-		a.tokenMu.RUnlock()
-		return tok, nil
-	}
-	a.tokenMu.RUnlock()
-
-	v, err, _ := a.sf.Do(fmt.Sprintf("tok:%d", installID), func() (any, error) {
-		return a.mintInstallationToken(ctx, installID)
-	})
+// Token returns an installation token for org. It asks for exactly the
+// permissions the installation holds: go-ghkit refuses a token that names
+// none, and asking for one an org has not accepted fails with 422. Narrowing
+// per applier (github/3) is a later change.
+func (a *AppAuth) Token(ctx context.Context, org string) (string, error) {
+	inst, err := a.Installation(ctx, org)
 	if err != nil {
 		return "", err
 	}
-	return v.(string), nil
-}
-
-func (a *AppAuth) mintInstallationToken(ctx context.Context, installID int64) (string, error) {
-	jwtTok, err := a.AppJWT()
+	tok, err := a.app.InstallationToken(ctx, inst.ID, ghkit.TokenRequest{Permissions: inst.Permissions})
 	if err != nil {
-		return "", err
+		// The App was uninstalled or its permissions changed since the
+		// lookup: look the installation up again on the next call.
+		var apiErr *ghkit.APIError
+		if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusUnprocessableEntity) {
+			a.instMu.Lock()
+			delete(a.instCache, org)
+			a.instMu.Unlock()
+		}
+		return "", fmt.Errorf("getting an installation token for %q: %w", org, err)
 	}
-	url := fmt.Sprintf("%s/app/installations/%d/access_tokens", a.apiURL, installID)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
-	req.Header.Set("Authorization", "Bearer "+jwtTok)
-	req.Header.Set("Accept", "application/vnd.github+json")
-
-	resp, err := a.httpClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("minting installation token: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode/100 != 2 {
-		body, _ := io.ReadAll(resp.Body)
-		return "", fmt.Errorf("install token mint failed: %d %s", resp.StatusCode, string(body))
-	}
-	var v struct {
-		Token     string    `json:"token"`
-		ExpiresAt time.Time `json:"expires_at"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
-		return "", fmt.Errorf("decoding install token: %w", err)
-	}
-	a.tokenMu.Lock()
-	a.tokenCache[installID] = &cachedToken{token: v.Token, expiresAt: v.ExpiresAt}
-	a.tokenMu.Unlock()
-	return v.Token, nil
-}
-
-// ParsePrivateKey decodes a PEM-encoded RSA private key.
-func ParsePrivateKey(pemBytes []byte) (*rsa.PrivateKey, error) {
-	return jwt.ParseRSAPrivateKeyFromPEM(pemBytes)
+	return tok.Value, nil
 }

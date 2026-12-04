@@ -2,8 +2,8 @@
 // /api/validate, /api/check, and ops endpoints (/healthz, /readyz, /metrics).
 //
 // Routes are registered on a stdlib net/http.ServeMux. Middleware order
-// (outer-most first): trace ID, access log, metrics. Webhooks add HMAC
-// verification. The privileged /api routes require a Bearer credential:
+// (outer-most first): trace ID, access log, metrics. Webhooks go through
+// go-ghkit's verifier. The privileged /api routes require a Bearer credential:
 // either a GitHub Actions OIDC token, which binds the caller to its own
 // repository, or the static operator token, which does not.
 package server
@@ -22,12 +22,14 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/metrics"
 	"github.com/Depthmark/repositories-settings/internal/oidc"
 	"github.com/Depthmark/repositories-settings/internal/reconciler"
+	"github.com/depthmark/go-ghkit/webhook"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// Request-hardening limits. The webhook body cap matches GitHub's own
-// payload ceiling; the API cap is deliberately tighter because
-// /api/validate is unauthenticated and parses whatever it is handed.
+// Request-hardening limits. The webhook body cap is the one main builds
+// the go-ghkit verifier with, which refuses a larger body with 413; the API
+// cap is deliberately tighter because /api/validate is unauthenticated and
+// parses whatever it is handed.
 //
 // WriteTimeout is generous because reconciles still run inline on the
 // request goroutine; it exists to bound a stuck connection, not to
@@ -43,18 +45,23 @@ const (
 
 // Deps bundles handler dependencies.
 type Deps struct {
-	Logger        *slog.Logger
-	Client        *ghclient.Client
-	Reconciler    *reconciler.Reconciler
-	WebhookSecret []byte
-	APIToken      string
+	Logger     *slog.Logger
+	Client     *ghclient.Client
+	Reconciler *reconciler.Reconciler
+	// WebhookVerifier checks each /webhook delivery: its HMAC-SHA256
+	// signature against the current and the next secret, its size and its
+	// Content-Type (go/standards/github.md, github/4). Nil refuses every
+	// delivery; AllowUnauthenticated does not apply to it.
+	WebhookVerifier *webhook.Verifier
+	APIToken        string
 	// OIDC verifies GitHub Actions workflow tokens on the privileged API
 	// routes. Nil disables the mode, leaving the static APIToken as the
 	// only credential. When set, a caller is bound to the repository its
 	// token names; see internal/server/auth.go.
 	OIDC *oidc.Verifier
-	// AllowUnauthenticated is an explicit development-only escape hatch.
-	// Production defaults fail closed when either ingress credential is empty.
+	// AllowUnauthenticated is an explicit development-only escape hatch for
+	// the /api routes. Production defaults fail closed when no API
+	// credential is set; /webhook always needs WebhookVerifier.
 	AllowUnauthenticated bool
 	Registry             *prometheus.Registry
 	// Settings resolves a repository's desired state: the org layer, any
@@ -90,7 +97,9 @@ func New(addr string, d Deps) *Server {
 		mux.Handle("GET /metrics", metrics.Handler(d.Registry))
 	}
 
-	mux.Handle("POST /webhook", limitBody(MaxWebhookBody, &webhookHandler{deps: d}))
+	// No limitBody here: the verifier caps the body itself, so a larger one
+	// is refused as too large rather than read as a bad signature.
+	mux.Handle("POST /webhook", newWebhookHandler(d))
 	mux.Handle("POST /api/reconcile", limitBody(MaxAPIBody, &reconcileHandler{deps: d}))
 	mux.Handle("POST /api/validate", limitBody(MaxAPIBody, &validateHandler{deps: d}))
 	mux.Handle("POST /api/check", limitBody(MaxAPIBody, &checkHandler{deps: d}))

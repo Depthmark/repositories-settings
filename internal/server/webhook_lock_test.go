@@ -51,15 +51,15 @@ func TestWebhook_SerializesReconcilesPerRepo(t *testing.T) {
 	})
 
 	deps := Deps{
-		Logger:               logger.Discard(),
-		Client:               cl,
-		Reconciler:           reconciler.New(logger.Discard()),
-		AllowUnauthenticated: true,
+		Logger:          logger.Discard(),
+		Client:          cl,
+		Reconciler:      reconciler.New(logger.Discard()),
+		WebhookVerifier: testVerifier(t),
 		Settings: func(context.Context, config.Repo, string) (*config.Resolution, error) {
 			return config.RepoOnly(&config.Settings{Repo: &config.RepoConfig{Description: config.Ptr("y")}}), nil
 		},
 	}
-	h := &webhookHandler{deps: deps}
+	h := newWebhookHandler(deps)
 
 	body := `{"ref":"refs/heads/main","repository":{"owner":{"login":"o"},"name":"r","default_branch":"main"}}`
 	var wg sync.WaitGroup
@@ -67,9 +67,7 @@ func TestWebhook_SerializesReconcilesPerRepo(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			req := httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(body))
-			req.Header.Set("X-GitHub-Event", "push")
-			h.ServeHTTP(httptest.NewRecorder(), req)
+			h.ServeHTTP(httptest.NewRecorder(), newWebhookRequest("push", body, testWebhookSecret))
 		}()
 	}
 	wg.Wait()
@@ -104,11 +102,11 @@ func TestAPIAndWebhook_SerializeReconcilesAcrossCaseVariants(t *testing.T) {
 		APIURL: gh.URL, Limiter: rl, HTTPClient: gh.Client(), Logger: logger.Discard(),
 	})
 	s := New(":0", Deps{
-		Logger:               logger.Discard(),
-		Client:               cl,
-		Reconciler:           reconciler.New(logger.Discard()),
-		APIToken:             "token",
-		AllowUnauthenticated: true,
+		Logger:          logger.Discard(),
+		Client:          cl,
+		Reconciler:      reconciler.New(logger.Discard()),
+		APIToken:        "token",
+		WebhookVerifier: testVerifier(t),
 		Settings: func(context.Context, config.Repo, string) (*config.Resolution, error) {
 			return config.RepoOnly(&config.Settings{Repo: &config.RepoConfig{Description: config.Ptr("y")}}), nil
 		},
@@ -123,8 +121,7 @@ func TestAPIAndWebhook_SerializeReconcilesAcrossCaseVariants(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/api/reconcile", strings.NewReader(`{"owner":"o","repo":"r"}`))
 			req.Header.Set("Authorization", "Bearer token")
 			if i%2 == 0 {
-				req = httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(`{"ref":"refs/heads/main","repository":{"owner":{"login":"O"},"name":"R","default_branch":"main"}}`))
-				req.Header.Set("X-GitHub-Event", "push")
+				req = newWebhookRequest("push", `{"ref":"refs/heads/main","repository":{"owner":{"login":"O"},"name":"R","default_branch":"main"}}`, testWebhookSecret)
 			}
 			rr := httptest.NewRecorder()
 			s.httpSrv.Handler.ServeHTTP(rr, req)

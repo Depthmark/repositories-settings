@@ -2,13 +2,10 @@ package server
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -16,7 +13,12 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
 	"github.com/Depthmark/repositories-settings/internal/metrics"
 	"github.com/Depthmark/repositories-settings/internal/reconciler"
+	"github.com/depthmark/go-ghkit/webhook"
 )
+
+// errWebhookUnconfigured refuses every delivery when no verifier was
+// built, so a missing secret fails closed rather than open.
+var errWebhookUnconfigured = errors.New("webhook verification is not configured")
 
 type webhookHandler struct {
 	deps Deps
@@ -59,35 +61,35 @@ type genericPayload struct {
 	Ref string `json:"ref"`
 }
 
-func (h *webhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 5<<20))
-	if err != nil {
-		http.Error(w, "bad body", http.StatusBadRequest)
-		return
-	}
-	defer func() { _ = r.Body.Close() }()
-
-	if len(h.deps.WebhookSecret) == 0 {
-		if !h.deps.AllowUnauthenticated {
-			http.Error(w, "webhook authentication is not configured", http.StatusUnauthorized)
-			return
-		}
-	} else {
-		sig := r.Header.Get("X-Hub-Signature-256")
-		if !verifyHMAC(h.deps.WebhookSecret, body, sig) {
-			http.Error(w, "invalid signature", http.StatusUnauthorized)
-			return
+// newWebhookHandler serves /webhook through go-ghkit's webhook.Handler,
+// which checks the method, the signature, the size and the Content-Type
+// before deliver sees a byte, answers ping itself, and hands every refusal
+// to refuse (go/standards/github.md, github/4). Without a verifier every
+// delivery is refused.
+func newWebhookHandler(d Deps) http.Handler {
+	h := &webhookHandler{deps: d}
+	if d.WebhookVerifier != nil {
+		// NewHandler refuses only a nil argument, and none is nil here;
+		// should that change, the fallback below still fails closed.
+		if wh, err := webhook.NewHandler(d.WebhookVerifier, h.deliver, h.refuse); err == nil {
+			return wh
 		}
 	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.refuse(w, r, http.StatusUnauthorized, errWebhookUnconfigured)
+	})
+}
 
-	event := r.Header.Get("X-GitHub-Event")
+// deliver handles a delivery go-ghkit has verified: its signature, its
+// size and its Content-Type are checked, and ping never reaches it.
+func (h *webhookHandler) deliver(w http.ResponseWriter, r *http.Request, d webhook.Delivery) {
 	var p genericPayload
-	if err := json.Unmarshal(body, &p); err != nil {
-		http.Error(w, "bad payload", http.StatusBadRequest)
+	if err := json.Unmarshal(d.Payload, &p); err != nil {
+		h.writeError(w, r.Context(), http.StatusBadRequest, "payload_malformed", err)
 		return
 	}
 
-	metrics.WebhookEventsTotal.WithLabelValues(event, p.Action).Inc()
+	metrics.WebhookEventsTotal.WithLabelValues(d.Event, p.Action).Inc()
 
 	repo := config.Repo{Owner: p.Repository.Owner.Login, Name: p.Repository.Name}
 	if repo.Owner == "" || repo.Name == "" {
@@ -95,7 +97,7 @@ func (h *webhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	switch event {
+	switch d.Event {
 	case "push":
 		h.handlePush(w, r.Context(), repo, p)
 	case "pull_request":
@@ -121,12 +123,12 @@ func (h *webhookHandler) handlePush(w http.ResponseWriter, ctx context.Context, 
 	}
 	res, err := h.deps.Settings(ctx, repo, defaultBranch)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		h.fail(w, ctx, err)
 		return
 	}
 	rep, err := reconcile(ctx, h.deps, repo, res, config.TriggerPush, false)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		h.fail(w, ctx, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, rep)
@@ -146,12 +148,12 @@ func (h *webhookHandler) handlePullRequest(w http.ResponseWriter, ctx context.Co
 		}
 		res, err := h.deps.Settings(ctx, repo, "")
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			h.fail(w, ctx, err)
 			return
 		}
 		rep, err := reconcile(ctx, h.deps, repo, res, config.TriggerWebhook, false)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			h.fail(w, ctx, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, rep)
@@ -195,7 +197,7 @@ func (h *webhookHandler) handleIssueComment(w http.ResponseWriter, ctx context.C
 		sha, err := h.deps.Client.PullRequestHeadSHA(ctx, repo, p.Issue.Number)
 		if err != nil {
 			h.commentError(ctx, repo, p.Issue.Number, "loading the pull request", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			h.fail(w, ctx, err)
 			return
 		}
 		h.runDryRunAndComment(w, ctx, repo, p.Issue.Number, sha)
@@ -208,13 +210,13 @@ func (h *webhookHandler) handleIssueComment(w http.ResponseWriter, ctx context.C
 		res, err := h.deps.Settings(ctx, repo, "")
 		if err != nil {
 			h.commentError(ctx, repo, p.Issue.Number, "loading config", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			h.fail(w, ctx, err)
 			return
 		}
 		rep, err := reconcile(ctx, h.deps, repo, res, config.TriggerManual, false)
 		if err != nil {
 			h.commentError(ctx, repo, p.Issue.Number, "reconcile", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			h.fail(w, ctx, err)
 			return
 		}
 		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, p.Issue.Number, formatApplyReport(rep))
@@ -235,7 +237,7 @@ func (h *webhookHandler) authorizeApply(w http.ResponseWriter, ctx context.Conte
 			"status", ghclient.StatusCode(err), "err", err)
 		body := fmt.Sprintf(":lock: `apply` refused: the permission of @%s on this repository could not be checked.", login)
 		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, body)
-		http.Error(w, "permission lookup failed", http.StatusInternalServerError)
+		h.fail(w, ctx, err)
 		return false
 	}
 	if !CanApply(perm) {
@@ -272,14 +274,14 @@ func (h *webhookHandler) runDryRunAndComment(
 			writeJSON(w, http.StatusOK, map[string]any{"received": true, "config_error": err.Error()})
 			return
 		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		h.fail(w, ctx, err)
 		return
 	}
 	// The reconciler serializes dry runs too: reading live state while an
 	// apply is half-written produces a diff against a state that never existed.
 	rep, err := reconcile(ctx, h.deps, repo, res, config.TriggerWebhook, true)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		h.fail(w, ctx, err)
 		return
 	}
 	body := formatDryRunComment(rep)
@@ -387,13 +389,52 @@ func isConfigError(err error) bool {
 	return false
 }
 
-func verifyHMAC(secret, body []byte, header string) bool {
-	const prefix = "sha256="
-	if !strings.HasPrefix(header, prefix) {
-		return false
+// refuse answers a delivery go-ghkit refused, with the status it chose.
+func (h *webhookHandler) refuse(w http.ResponseWriter, r *http.Request, status int, err error) {
+	h.writeError(w, r.Context(), status, refusalCode(err), err)
+}
+
+// refusalCode names a refusal with a stable code a caller can branch on.
+func refusalCode(err error) string {
+	switch {
+	case errors.Is(err, webhook.ErrSignature):
+		return "signature_invalid"
+	case errors.Is(err, webhook.ErrTooLarge):
+		return "body_too_large"
+	case errors.Is(err, webhook.ErrContentType):
+		return "content_type_unsupported"
+	case errors.Is(err, webhook.ErrMethod):
+		return "method_not_allowed"
+	case errors.Is(err, webhook.ErrMalformed):
+		return "delivery_malformed"
+	case errors.Is(err, errWebhookUnconfigured):
+		return "webhook_unconfigured"
+	default:
+		return "delivery_refused"
 	}
-	mac := hmac.New(sha256.New, secret)
-	mac.Write(body)
-	expected := hex.EncodeToString(mac.Sum(nil))
-	return hmac.Equal([]byte(expected), []byte(header[len(prefix):]))
+}
+
+// fail answers a delivery the service could not handle with 500.
+func (h *webhookHandler) fail(w http.ResponseWriter, ctx context.Context, err error) {
+	h.writeError(w, ctx, http.StatusInternalServerError, "internal_error", err)
+}
+
+// writeError answers with a generic message, a stable code and the trace
+// ID, and keeps err, the reason, in the log only: GitHub shows the body in
+// Recent Deliveries to whoever administers the App (http/5).
+func (h *webhookHandler) writeError(w http.ResponseWriter, ctx context.Context, status int, code string, err error) {
+	traceID := TraceIDFromContext(ctx)
+	if h.deps.Logger != nil {
+		level := slog.LevelWarn
+		if status >= http.StatusInternalServerError {
+			level = slog.LevelError
+		}
+		h.deps.Logger.Log(ctx, level, "webhook delivery not handled",
+			"status", status, "code", code, "trace_id", traceID, "error", err)
+	}
+	writeJSON(w, status, map[string]string{
+		"error":    http.StatusText(status),
+		"code":     code,
+		"trace_id": traceID,
+	})
 }

@@ -45,18 +45,16 @@ func TestWebhookPush_DefaultBranchGate(t *testing.T) {
 			calls := 0
 			gotRef := ""
 			s := New(":0", Deps{
-				Logger:               logger.Discard(),
-				AllowUnauthenticated: true,
+				Logger:          logger.Discard(),
+				WebhookVerifier: testVerifier(t),
 				Settings: func(_ context.Context, _ config.Repo, ref string) (*config.Resolution, error) {
 					calls++
 					gotRef = ref
 					return nil, stop
 				},
 			})
-			req := httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(tt.body))
-			req.Header.Set("X-GitHub-Event", "push")
 			rr := httptest.NewRecorder()
-			s.httpSrv.Handler.ServeHTTP(rr, req)
+			s.httpSrv.Handler.ServeHTTP(rr, newWebhookRequest("push", tt.body, testWebhookSecret))
 
 			if rr.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d: %s", rr.Code, tt.wantStatus, rr.Body.String())
