@@ -5,7 +5,7 @@
 # Pinned by digest: a mutable tag lets the builder change under a
 # reproducible source tree. Keep this Go patch aligned with go.mod and
 # rerun govulncheck when changing the toolchain.
-FROM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS builder
+FROM golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d AS builder
 
 WORKDIR /build
 
