@@ -157,6 +157,7 @@ environments.
 | `APP_SLUG`             | `repo-settings`          | The bot's @-name; used to recognise PR-comment commands    |
 | `ORG_ADMIN_REPO`       | (none)                   | Org admin repository. `owner/name` pins one; a bare `name` resolves inside each target's own owner. Unset means no org defaults and no policy enforcement. See [Org layering and policy](#org-layering-and-policy). |
 | `DISABLED_RESOURCES`   | (none)                   | CSV of resource keys the deployment refuses to manage (see [Disabling resources](#disabling-resources)) |
+| `DEFAULT_LANGUAGE`     | `en`                     | `en` or `fr`: the language of every PR comment and `/api/check` summary, and of `/api` error help when the request's `Accept-Language` picks no supported language. Any other value stops the service at start. See [Errors and languages](#errors-and-languages). |
 | `OIDC_ISSUERS`         | `https://token.actions.githubusercontent.com` | CSV of trusted OIDC issuers. Must be `https`. |
 | `OIDC_TRUSTED_JWKS_HOSTS` | (none)                | Whitespace-separated `issuer=host[,host]` exceptions; commas separate hosts within one entry. The default pins JWKS to the issuer host. |
 | `OIDC_REQUIRE_IMMUTABLE_SUBJECT` | `0`            | `1` rejects an Actions token whose subject omits the numeric owner and repository IDs. |
@@ -259,6 +260,35 @@ can return HTTP `200` with failed results: inspect `blocked` and
 `applied[].success`, not only the HTTP status. `/api/validate` checks file
 structure and supported fields; it does not resolve org policy or inspect
 live GitHub state.
+
+### Errors and languages
+
+Every `/api` refusal or failure answers JSON with the same status as
+before and a stable `code` to branch on:
+
+```json
+{"error":"Forbidden","code":"repository_out_of_scope","trace_id":"4f1c9a2b7d3e8f60",
+ "help":{"en":"This credential is scoped to `acme/app` and cannot act on another repository. ...",
+         "fr":"Cet identifiant est limité à `acme/app` et ne peut pas agir sur un autre dépôt. ..."}}
+```
+
+`error` is the HTTP status text; the reason stays in the server log under
+`trace_id`. `help` says what to do, in the languages the request's
+`Accept-Language` picks: `fr-CA` gives French, `en, fr` gives both, and no
+header or an unsupported language gives `DEFAULT_LANGUAGE`. Responses set
+`Content-Language` and `Vary: Accept-Language`.
+
+| Code                      | Status | Means |
+| ------------------------- | ------ | ----- |
+| `body_malformed`          | 400    | The body is not JSON this endpoint accepts, or is over 1 MiB |
+| `repository_required`     | 400    | `owner` or `repo` is missing |
+| `unauthenticated`         | 401    | No credential this server accepts |
+| `repository_out_of_scope` | 403    | The OIDC token names another repository; `help` names the token's |
+| `apply_event_not_allowed` | 403    | An OIDC apply from an event that may only dry-run |
+| `apply_ref_not_allowed`   | 403    | An OIDC apply not from the current default branch, or whose IDs no longer match GitHub's |
+| `repository_unverifiable` | 502    | GitHub did not confirm the repository for an OIDC apply |
+| `settings_invalid`        | 500    | The repository's `.github/settings/` files do not load; `POST /api/validate` lists each issue |
+| `internal_error`          | 500    | Anything else; give the operator the `trace_id` |
 
 All reconciles, including dry runs, serialize per repository through
 `Reconciler.Reconcile`. The lock is shared by callers using the same
@@ -402,6 +432,12 @@ either:
 - a list of validation errors when `.github/settings/*.yml` can't be
   parsed at the PR's head SHA, with the offending file names and the
   exact issues to fix.
+
+The bot writes the sticky comment in `DEFAULT_LANGUAGE`, English or
+French. Commands stay English in both, and resource names, fields, values,
+logins and GitHub's own messages are never translated, so a reader can
+search their YAML for exactly what the comment names. Configuration issue
+lines are English in both languages for now.
 
 ## What this service does not manage
 

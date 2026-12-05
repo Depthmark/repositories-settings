@@ -3,6 +3,7 @@ package server
 import (
 	"testing"
 
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
 )
 
@@ -74,10 +75,10 @@ func TestApply_IsPrivileged(t *testing.T) {
 }
 
 func TestHelpMarkdown_FallbackSlug(t *testing.T) {
-	if got := HelpMarkdown(""); !contains(got, "repo-settings") {
+	if got := HelpMarkdown("", catalog.English); !contains(got, "repo-settings") {
 		t.Fatalf("default slug missing in help markdown: %q", got)
 	}
-	if got := HelpMarkdown("custom"); !contains(got, "custom") {
+	if got := HelpMarkdown("custom", catalog.English); !contains(got, "custom") {
 		t.Fatalf("custom slug missing: %q", got)
 	}
 }

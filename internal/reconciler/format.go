@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Depthmark/repositories-settings/internal/applier"
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/config"
 	"github.com/Depthmark/repositories-settings/internal/diff"
 )
@@ -31,8 +32,10 @@ import (
 // it can grow long when most config is steady-state.
 //
 // This formatter is shared between /api/check and the bot's sticky
-// PR comment, so both surfaces look identical.
-func FormatReportMarkdown(rep *Report) string {
+// PR comment, so both surfaces look identical. Its words come from the
+// catalog in lang; resource names, fields, values and reasons stay as
+// they are (ADR 0003).
+func FormatReportMarkdown(rep *Report, lang catalog.Language) string {
 	if rep == nil {
 		return ""
 	}
@@ -44,16 +47,16 @@ func FormatReportMarkdown(rep *Report) string {
 	var b strings.Builder
 
 	// 1. Verdict — first line a reviewer reads.
-	writeVerdict(&b, rep, blocked, skipped, totalChanges, createN, updateN, deleteN)
+	writeVerdict(&b, lang, rep, blocked, skipped, totalChanges, createN, updateN, deleteN)
 
 	// 2. Operator-disabled lanes — TOP, with warning emoji. Promoted
 	// from "informational footer" to "top warning" because silently
 	// ignoring a configured section is exactly the failure mode this
 	// section exists to surface — burying it lost the point.
 	if len(skipped) > 0 {
-		fmt.Fprintf(&b, "<details open>\n<summary>:warning: %d section(s) disabled by operator policy</summary>\n\n", len(skipped))
-		b.WriteString("These sections are configured in this repo but the deployment operator has disabled them. The YAML stays in place; reconciliation will resume if the operator re-enables the lane.\n\n")
-		writeSkippedTable(&b, skipped)
+		fmt.Fprintf(&b, "<details open>\n<summary>:warning: %s</summary>\n\n", lang.Text(catalog.SkippedSummary, len(skipped)))
+		b.WriteString(lang.Text(catalog.SkippedDetail) + "\n\n")
+		writeSkippedTable(&b, lang, skipped)
 		b.WriteString("\n</details>\n\n")
 	}
 
@@ -62,16 +65,16 @@ func FormatReportMarkdown(rep *Report) string {
 	// went ahead, warnings belong here where the reader can see the
 	// policy tightening coming.
 	if len(rep.Violations) > 0 {
-		writeViolations(&b, rep)
+		writeViolations(&b, lang, rep)
 	}
 
 	// 4. Errors — open by default, these block the apply and require
 	// action. A policy refusal already rendered its own section above,
 	// and the synthetic Results behind it would only repeat it.
 	if len(blocked) > 0 && !rep.Blocked {
-		fmt.Fprintf(&b, "<details open>\n<summary>:no_entry: %d error(s) — these block the apply</summary>\n\n", len(blocked))
-		b.WriteString("Resolve the underlying issue before merging. Common causes: missing GitHub App permission, locked branch protection, or a value rejected by the GitHub API.\n\n")
-		writeBlockedTable(&b, blocked)
+		fmt.Fprintf(&b, "<details open>\n<summary>:no_entry: %s</summary>\n\n", lang.Text(catalog.ErrorsSummary, len(blocked)))
+		b.WriteString(lang.Text(catalog.ErrorsDetail) + "\n\n")
+		writeBlockedTable(&b, lang, blocked)
 		b.WriteString("\n</details>\n\n")
 	}
 
@@ -80,8 +83,8 @@ func FormatReportMarkdown(rep *Report) string {
 	// the user only cares about the verdict + warnings above. A refused
 	// run computed no diff, so there is nothing to show.
 	if !rep.Blocked {
-		b.WriteString("<details open>\n<summary>What's changing</summary>\n\n")
-		b.WriteString(diff.FormatMarkdown(rep.Diffs))
+		fmt.Fprintf(&b, "<details open>\n<summary>%s</summary>\n\n", lang.Text(catalog.ChangesSummary))
+		b.WriteString(diff.FormatMarkdown(rep.Diffs, lang))
 		b.WriteString("\n</details>\n\n")
 	}
 
@@ -89,7 +92,7 @@ func FormatReportMarkdown(rep *Report) string {
 	// and nothing's blocking. Errors take priority; in that state the
 	// hint would be misleading ("apply now" → would re-fail).
 	if rep.DryRun && totalChanges > 0 && len(blocked) == 0 && !rep.Blocked {
-		b.WriteString("> Comment `apply` to apply now, `recheck` to refresh.\n")
+		b.WriteString("> " + lang.Text(catalog.ApplyHint) + "\n")
 	}
 
 	return b.String()
@@ -100,36 +103,35 @@ func FormatReportMarkdown(rep *Report) string {
 // and chooses the verb tense and adjective accordingly. Subtotals
 // follow on the next line so the reader has full breakdown without
 // scrolling.
-func writeVerdict(b *strings.Builder, rep *Report, blocked, skipped []blockedEntry, totalChanges, createN, updateN, deleteN int) {
+func writeVerdict(b *strings.Builder, lang catalog.Language, rep *Report, blocked, skipped []blockedEntry, totalChanges, createN, updateN, deleteN int) {
 	switch {
 	case rep.Blocked:
-		fmt.Fprintf(b, "## :no_entry: repo-settings — refused by org policy (%d violation(s))\n\n",
-			countSeverity(rep.Violations, config.SevError))
-		b.WriteString("Nothing was read or written. The organization's admin policy does not permit this configuration.\n\n")
+		fmt.Fprintf(b, "## :no_entry: %s\n\n", lang.Text(catalog.VerdictRefused, countSeverity(rep.Violations, config.SevError)))
+		b.WriteString(lang.Text(catalog.VerdictRefusedDetail) + "\n\n")
 		return
 	case len(blocked) > 0:
-		fmt.Fprintf(b, "## :rotating_light: repo-settings — blocked (%d error(s))\n\n", len(blocked))
+		fmt.Fprintf(b, "## :rotating_light: %s\n\n", lang.Text(catalog.VerdictBlocked, len(blocked)))
 	case totalChanges == 0 && rep.DryRun:
-		b.WriteString("## :white_check_mark: repo-settings — no changes\n\n")
+		fmt.Fprintf(b, "## :white_check_mark: %s\n\n", lang.Text(catalog.VerdictNoChanges))
 	case totalChanges == 0:
-		b.WriteString("## :white_check_mark: repo-settings — applied (no changes)\n\n")
+		fmt.Fprintf(b, "## :white_check_mark: %s\n\n", lang.Text(catalog.VerdictAppliedNoChanges))
 	case rep.DryRun:
-		fmt.Fprintf(b, "## :large_blue_circle: repo-settings — %d change(s) ready to apply\n\n", totalChanges)
+		fmt.Fprintf(b, "## :large_blue_circle: %s\n\n", lang.Text(catalog.VerdictReady, totalChanges))
 	default:
-		fmt.Fprintf(b, "## :white_check_mark: repo-settings — applied %d change(s)\n\n", totalChanges)
+		fmt.Fprintf(b, "## :white_check_mark: %s\n\n", lang.Text(catalog.VerdictApplied, totalChanges))
 	}
 
 	// Subtotal line: only printed when there's something to count.
 	// Skipping when zero keeps the no-changes verdict from being
 	// followed by a meaningless "0 add · 0 modify · 0 remove".
 	if totalChanges > 0 {
-		fmt.Fprintf(b, "**%d add · %d modify · %d remove**", createN, updateN, deleteN)
+		fmt.Fprintf(b, "**%s**", lang.Text(catalog.VerdictSubtotal, createN, updateN, deleteN))
 		if len(skipped) > 0 {
-			fmt.Fprintf(b, "  ·  %d skipped by operator policy", len(skipped))
+			fmt.Fprintf(b, "  ·  %s", lang.Text(catalog.VerdictSkipped, len(skipped)))
 		}
 		b.WriteString("\n\n")
 	} else if len(skipped) > 0 {
-		fmt.Fprintf(b, "**%d skipped by operator policy**\n\n", len(skipped))
+		fmt.Fprintf(b, "**%s**\n\n", lang.Text(catalog.VerdictSkipped, len(skipped)))
 	}
 }
 
@@ -137,27 +139,26 @@ func writeVerdict(b *strings.Builder, rep *Report, blocked, skipped []blockedEnt
 // are separated because they mean different things to the reader: an
 // error is why nothing happened, a warning is a heads-up that the org
 // intends to refuse this later.
-func writeViolations(b *strings.Builder, rep *Report) {
+func writeViolations(b *strings.Builder, lang catalog.Language, rep *Report) {
 	errs := filterSeverity(rep.Violations, config.SevError)
 	warns := filterSeverity(rep.Violations, config.SevWarning)
 
 	if len(errs) > 0 {
-		fmt.Fprintf(b, "<details open>\n<summary>:no_entry_sign: %d org policy violation(s)</summary>\n\n", len(errs))
-		b.WriteString("These are set by the organization's admin repository, not by this repository. Remove the override, or ask an org admin to change the policy.\n\n")
-		writeViolationTable(b, errs)
+		fmt.Fprintf(b, "<details open>\n<summary>:no_entry_sign: %s</summary>\n\n", lang.Text(catalog.ViolationsSummary, len(errs)))
+		b.WriteString(lang.Text(catalog.ViolationsDetail) + "\n\n")
+		writeViolationTable(b, lang, errs)
 		b.WriteString("\n</details>\n\n")
 	}
 	if len(warns) > 0 {
-		fmt.Fprintf(b, "<details>\n<summary>:warning: %d org policy warning(s)</summary>\n\n", len(warns))
-		b.WriteString("These do not block the apply today.\n\n")
-		writeViolationTable(b, warns)
+		fmt.Fprintf(b, "<details>\n<summary>:warning: %s</summary>\n\n", lang.Text(catalog.WarningsSummary, len(warns)))
+		b.WriteString(lang.Text(catalog.WarningsDetail) + "\n\n")
+		writeViolationTable(b, lang, warns)
 		b.WriteString("\n</details>\n\n")
 	}
 }
 
-func writeViolationTable(b *strings.Builder, vs []config.PolicyViolation) {
-	b.WriteString("| Field | Policy | Reason |\n")
-	b.WriteString("|-------|--------|--------|\n")
+func writeViolationTable(b *strings.Builder, lang catalog.Language, vs []config.PolicyViolation) {
+	b.WriteString(lang.TableHeader("", catalog.ColumnField, catalog.ColumnPolicy, catalog.ColumnReason))
 	sorted := append([]config.PolicyViolation(nil), vs...)
 	sort.Slice(sorted, func(i, j int) bool {
 		if sorted[i].Field != sorted[j].Field {
@@ -249,17 +250,15 @@ func skippedFromApplied(rs []applier.Result) []blockedEntry {
 	return out
 }
 
-func writeSkippedTable(b *strings.Builder, entries []blockedEntry) {
-	b.WriteString("| Resource | Reason |\n")
-	b.WriteString("|----------|--------|\n")
+func writeSkippedTable(b *strings.Builder, lang catalog.Language, entries []blockedEntry) {
+	b.WriteString(lang.TableHeader("", catalog.ColumnResource, catalog.ColumnReason))
 	for _, e := range entries {
 		fmt.Fprintf(b, "| `%s` | %s |\n", e.Resource, escapePipe(e.Reason))
 	}
 }
 
-func writeBlockedTable(b *strings.Builder, entries []blockedEntry) {
-	b.WriteString("| Resource | Attempted | Reason |\n")
-	b.WriteString("|----------|-----------|--------|\n")
+func writeBlockedTable(b *strings.Builder, lang catalog.Language, entries []blockedEntry) {
+	b.WriteString(lang.TableHeader("", catalog.ColumnResource, catalog.ColumnAttempted, catalog.ColumnReason))
 	for _, e := range entries {
 		fmt.Fprintf(b, "| `%s` | %s | %s |\n", e.Resource, e.Action, escapePipe(e.Reason))
 	}

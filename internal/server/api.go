@@ -12,10 +12,6 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/reconciler"
 )
 
-// reuse the formatter shared with the bot's sticky PR comment so the
-// /api/check `summary` looks identical to what the bot posts.
-var formatReport = reconciler.FormatReportMarkdown
-
 type reconcileHandler struct {
 	deps Deps
 }
@@ -34,11 +30,11 @@ func (h *reconcileHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var req reconcileRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad json", http.StatusBadRequest)
+		writeAPIError(w, r, h.deps, errBodyMalformed, nil)
 		return
 	}
 	if req.Owner == "" || req.Repo == "" {
-		http.Error(w, "owner and repo required", http.StatusBadRequest)
+		writeAPIError(w, r, h.deps, errRepositoryRequired, nil)
 		return
 	}
 	repo := config.Repo{Owner: req.Owner, Name: req.Repo}
@@ -52,7 +48,7 @@ func (h *reconcileHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.deps.Settings(r.Context(), repo, "")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeAPIError(w, r, h.deps, settingsError(err), err)
 		return
 	}
 	if req.ChangedFiles != nil {
@@ -60,14 +56,14 @@ func (h *reconcileHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	rep, err := reconcile(r.Context(), h.deps, repo, res, config.TriggerManual, req.DryRun)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeAPIError(w, r, h.deps, errInternal, err)
 		return
 	}
 	// Populate the rendered summary so workflow consumers can write it
 	// straight to $GITHUB_STEP_SUMMARY without re-implementing the
 	// formatter. The same string powers /api/check's top-level summary
 	// field; here we hang it off the Report.
-	rep.Summary = formatReport(rep)
+	rep.Summary = reconciler.FormatReportMarkdown(rep, h.deps.Language)
 	writeJSON(w, http.StatusOK, rep)
 }
 
@@ -103,11 +99,11 @@ func (h *checkHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var req checkRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad json", http.StatusBadRequest)
+		writeAPIError(w, r, h.deps, errBodyMalformed, nil)
 		return
 	}
 	if req.Owner == "" || req.Repo == "" {
-		http.Error(w, "owner and repo required", http.StatusBadRequest)
+		writeAPIError(w, r, h.deps, errRepositoryRequired, nil)
 		return
 	}
 	repo := config.Repo{Owner: req.Owner, Name: req.Repo}
@@ -117,13 +113,13 @@ func (h *checkHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	res, err := h.deps.Settings(r.Context(), repo, req.HeadSHA)
 	if err != nil {
 		metrics.PRCheckTotal.WithLabelValues("failure").Inc()
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeAPIError(w, r, h.deps, settingsError(err), err)
 		return
 	}
 	rep, err := reconcile(r.Context(), h.deps, repo, res, config.TriggerWebhook, true)
 	if err != nil {
 		metrics.PRCheckTotal.WithLabelValues("failure").Inc()
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeAPIError(w, r, h.deps, errInternal, err)
 		return
 	}
 
@@ -137,7 +133,7 @@ func (h *checkHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	metrics.PRCheckTotal.WithLabelValues(conclusion).Inc()
 	writeJSON(w, http.StatusOK, checkResponse{
 		Conclusion: conclusion,
-		Summary:    formatReport(rep),
+		Summary:    reconciler.FormatReportMarkdown(rep, h.deps.Language),
 		Report:     rep,
 	})
 }
@@ -195,7 +191,7 @@ type validateFileOutcome struct {
 func (h *validateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var req validateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad json", http.StatusBadRequest)
+		writeAPIError(w, r, h.deps, errBodyMalformed, nil)
 		return
 	}
 	out := validateResponse{Valid: true}

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 )
 
 // FormatMarkdown renders an actionable diff list as a sectioned report.
@@ -27,22 +29,22 @@ import (
 // "Change" is `from → to` for Modify, `to` for Add, and `from` for
 // Remove. Add rows whose only signal is "the resource sub-key
 // matches the value of a name/slug/url field" are dropped — they
-// duplicate the resource heading.
-func FormatMarkdown(diffs []Diff) string {
+// duplicate the resource heading. Section names and table headers come
+// from the catalog in lang; resources, fields and values never do.
+func FormatMarkdown(diffs []Diff, lang catalog.Language) string {
 	creates, updates, deletes, noops := splitByAction(diffs)
 	total := len(creates) + len(updates) + len(deletes) + len(noops)
 	if total == 0 {
-		return "_No resources to inspect. Configuration is empty or all sections are unmanaged._"
+		return "_" + lang.Text(catalog.DiffEmpty) + "_"
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "**%d resource(s) inspected** — %d add · %d modify · %d remove · %d unchanged\n\n",
-		total, len(creates), len(updates), len(deletes), len(noops))
+	b.WriteString(lang.Text(catalog.DiffInspected, total, len(creates), len(updates), len(deletes), len(noops)) + "\n\n")
 
-	writeActionSection(&b, "➖ Remove", deletes, Delete)
-	writeActionSection(&b, "✏️ Modify", updates, Update)
-	writeActionSection(&b, "➕ Add", creates, Create)
-	writeNoopSection(&b, noops)
+	writeActionSection(&b, lang, "➖ "+lang.Text(catalog.DiffRemove), deletes, Delete)
+	writeActionSection(&b, lang, "✏️ "+lang.Text(catalog.DiffModify), updates, Update)
+	writeActionSection(&b, lang, "➕ "+lang.Text(catalog.DiffAdd), creates, Create)
+	writeNoopSection(&b, lang, noops)
 	return b.String()
 }
 
@@ -75,23 +77,23 @@ func sortByResource(ds []Diff) {
 // they've already read; collapse-only-when-empty stays the rule —
 // rendering "Remove (0)" with empty contents was the #1 readability
 // complaint.
-func writeActionSection(b *strings.Builder, label string, ds []Diff, action Action) {
+func writeActionSection(b *strings.Builder, lang catalog.Language, label string, ds []Diff, action Action) {
 	if len(ds) == 0 {
 		return
 	}
 	fmt.Fprintf(b, "<details open>\n<summary>%s (%d)</summary>\n\n", label, len(ds))
-	writeDiffEntries(b, ds, action)
+	writeDiffEntries(b, lang, ds, action)
 	b.WriteString("</details>\n\n")
 }
 
 // writeNoopSection wraps unchanged resources in <details> so a long
 // noop list (typical when most config is steady-state) doesn't drown
 // the actionable changes above it.
-func writeNoopSection(b *strings.Builder, ds []Diff) {
+func writeNoopSection(b *strings.Builder, lang catalog.Language, ds []Diff) {
 	if len(ds) == 0 {
 		return
 	}
-	fmt.Fprintf(b, "<details>\n<summary>✅ %d unchanged</summary>\n\n", len(ds))
+	fmt.Fprintf(b, "<details>\n<summary>✅ %s</summary>\n\n", lang.Text(catalog.DiffUnchanged, len(ds)))
 	for _, d := range ds {
 		fmt.Fprintf(b, "- `%s`\n", d.Resource)
 	}
@@ -104,13 +106,12 @@ func writeNoopSection(b *strings.Builder, ds []Diff) {
 // (typical Add boilerplate: `name=STS_URL` for `variables.STS_URL`)
 // are filtered out — they duplicate the heading and inflate every
 // Add table.
-func writeDiffEntries(b *strings.Builder, ds []Diff, action Action) {
+func writeDiffEntries(b *strings.Builder, lang catalog.Language, ds []Diff, action Action) {
 	for _, d := range ds {
 		fmt.Fprintf(b, "- `%s`\n", d.Resource)
 		rows := visibleChanges(d)
 		if len(rows) > 0 {
-			b.WriteString("  | Field | Change |\n")
-			b.WriteString("  |-------|--------|\n")
+			b.WriteString(lang.TableHeader("  ", catalog.ColumnField, catalog.ColumnChange))
 			for _, c := range rows {
 				fmt.Fprintf(b, "  | `%s` | %s |\n", c.Path, formatChange(c, action))
 			}

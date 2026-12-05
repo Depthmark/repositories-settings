@@ -1,0 +1,275 @@
+package catalog
+
+// Key names one catalog entry.
+type Key int
+
+// The entries, grouped by the surface that shows them. Markup that does not
+// read as words, such as HTML, headings and emoji, stays in the code that
+// renders the entry; values arrive as arguments.
+const (
+	// The verdict that opens a dry-run or apply report.
+	VerdictRefused Key = iota
+	VerdictRefusedDetail
+	VerdictBlocked
+	VerdictNoChanges
+	VerdictAppliedNoChanges
+	VerdictReady
+	VerdictApplied
+	VerdictSubtotal
+	VerdictSkipped
+
+	// The sections of a report, then their table headers.
+	SkippedSummary
+	SkippedDetail
+	ViolationsSummary
+	ViolationsDetail
+	WarningsSummary
+	WarningsDetail
+	ErrorsSummary
+	ErrorsDetail
+	ChangesSummary
+	ApplyHint
+	ColumnField
+	ColumnPolicy
+	ColumnReason
+	ColumnResource
+	ColumnAttempted
+	ColumnChange
+
+	// The diff inside "What's changing".
+	DiffEmpty
+	DiffInspected
+	DiffRemove
+	DiffModify
+	DiffAdd
+	DiffUnchanged
+
+	// The comments that answer a pull request command.
+	ApplyTitle
+	ApplyNothing
+	ApplySucceeded
+	ApplyFailed
+	ConfigErrorTitle
+	ConfigErrorIntro
+	ConfigErrorOutro
+	PermissionUnchecked
+	PermissionTooLow
+	LoadingPullRequestFailed
+	LoadingConfigFailed
+	ReconcileFailed
+	HelpTitle
+	HelpRecheck
+	HelpApply
+	HelpHelp
+
+	// What to do about each /api error code.
+	HelpBodyMalformed
+	HelpRepositoryRequired
+	HelpUnauthenticated
+	HelpRepositoryOutOfScope
+	HelpApplyEventNotAllowed
+	HelpApplyRefNotAllowed
+	HelpRepositoryUnverifiable
+	HelpSettingsInvalid
+	HelpInternalError
+
+	// keyCount follows the last key, so a test can visit every one.
+	keyCount
+)
+
+// entries holds each key's text by language. The English text of a report
+// or comment is the text it carried before the catalog, byte for byte.
+var entries = map[Key]map[Language]string{
+	VerdictRefused: {
+		English: "repo-settings — refused by org policy (%d violation(s))",
+		French:  "repo-settings — refusé par la politique de l'organisation (%d violation(s))",
+	},
+	VerdictRefusedDetail: {
+		English: "Nothing was read or written. The organization's admin policy does not permit this configuration.",
+		French:  "Rien n'a été lu ni écrit. La politique d'administration de l'organisation n'autorise pas cette configuration.",
+	},
+	VerdictBlocked: {
+		English: "repo-settings — blocked (%d error(s))",
+		French:  "repo-settings — bloqué (%d erreur(s))",
+	},
+	VerdictNoChanges: {
+		English: "repo-settings — no changes",
+		French:  "repo-settings — aucun changement",
+	},
+	VerdictAppliedNoChanges: {
+		English: "repo-settings — applied (no changes)",
+		French:  "repo-settings — appliqué (aucun changement)",
+	},
+	VerdictReady: {
+		English: "repo-settings — %d change(s) ready to apply",
+		French:  "repo-settings — %d changement(s) prêt(s) à appliquer",
+	},
+	VerdictApplied: {
+		English: "repo-settings — applied %d change(s)",
+		French:  "repo-settings — %d changement(s) appliqué(s)",
+	},
+	VerdictSubtotal: {
+		English: "%d add · %d modify · %d remove",
+		French:  "%d ajout(s) · %d modification(s) · %d suppression(s)",
+	},
+	VerdictSkipped: {
+		English: "%d skipped by operator policy",
+		French:  "%d ignorée(s) par la politique de l'opérateur",
+	},
+
+	SkippedSummary: {
+		English: "%d section(s) disabled by operator policy",
+		French:  "%d section(s) désactivée(s) par la politique de l'opérateur",
+	},
+	SkippedDetail: {
+		English: "These sections are configured in this repo but the deployment operator has disabled them. The YAML stays in place; reconciliation will resume if the operator re-enables the lane.",
+		French:  "Ces sections sont configurées dans ce dépôt, mais l'opérateur du déploiement les a désactivées. Le YAML reste en place ; la réconciliation reprendra si l'opérateur réactive la section.",
+	},
+	ViolationsSummary: {
+		English: "%d org policy violation(s)",
+		French:  "%d violation(s) de la politique de l'organisation",
+	},
+	ViolationsDetail: {
+		English: "These are set by the organization's admin repository, not by this repository. Remove the override, or ask an org admin to change the policy.",
+		French:  "Ces règles viennent du dépôt d'administration de l'organisation, pas de ce dépôt. Retirez la surcharge, ou demandez à un administrateur de l'organisation de modifier la politique.",
+	},
+	WarningsSummary: {
+		English: "%d org policy warning(s)",
+		French:  "%d avertissement(s) de la politique de l'organisation",
+	},
+	WarningsDetail: {
+		English: "These do not block the apply today.",
+		French:  "Ces avertissements ne bloquent pas l'application pour l'instant.",
+	},
+	ErrorsSummary: {
+		English: "%d error(s) — these block the apply",
+		French:  "%d erreur(s) — elles bloquent l'application",
+	},
+	ErrorsDetail: {
+		English: "Resolve the underlying issue before merging. Common causes: missing GitHub App permission, locked branch protection, or a value rejected by the GitHub API.",
+		French:  "Corrigez la cause avant de fusionner. Causes fréquentes : une permission manquante de la GitHub App, une protection de branche verrouillée, ou une valeur refusée par l'API GitHub.",
+	},
+	ChangesSummary: {
+		English: "What's changing",
+		French:  "Ce qui change",
+	},
+	ApplyHint: {
+		English: "Comment `apply` to apply now, `recheck` to refresh.",
+		French:  "Commentez `apply` pour appliquer maintenant, `recheck` pour actualiser.",
+	},
+	ColumnField:     {English: "Field", French: "Champ"},
+	ColumnPolicy:    {English: "Policy", French: "Politique"},
+	ColumnReason:    {English: "Reason", French: "Raison"},
+	ColumnResource:  {English: "Resource", French: "Ressource"},
+	ColumnAttempted: {English: "Attempted", French: "Tentative"},
+	ColumnChange:    {English: "Change", French: "Changement"},
+
+	DiffEmpty: {
+		English: "No resources to inspect. Configuration is empty or all sections are unmanaged.",
+		French:  "Aucune ressource à inspecter. La configuration est vide ou aucune section n'est gérée.",
+	},
+	DiffInspected: {
+		English: "**%d resource(s) inspected** — %d add · %d modify · %d remove · %d unchanged",
+		French:  "**%d ressource(s) inspectée(s)** — %d ajout(s) · %d modification(s) · %d suppression(s) · %d inchangée(s)",
+	},
+	DiffRemove:    {English: "Remove", French: "Suppression"},
+	DiffModify:    {English: "Modify", French: "Modification"},
+	DiffAdd:       {English: "Add", French: "Ajout"},
+	DiffUnchanged: {English: "%d unchanged", French: "%d inchangée(s)"},
+
+	ApplyTitle: {
+		English: "repo-settings — applied",
+		French:  "repo-settings — appliqué",
+	},
+	ApplyNothing: {
+		English: "No mutations were necessary; configuration already matched.",
+		French:  "Aucune modification n'était nécessaire ; la configuration correspondait déjà.",
+	},
+	ApplySucceeded: {English: "%d successful", French: "%d réussie(s)"},
+	ApplyFailed:    {English: "%d failed", French: "%d en échec"},
+	ConfigErrorTitle: {
+		English: "repo-settings — configuration error",
+		French:  "repo-settings — erreur de configuration",
+	},
+	ConfigErrorIntro: {
+		English: "The bot couldn't parse the configuration in this branch:",
+		French:  "Le bot n'a pas pu lire la configuration de cette branche :",
+	},
+	ConfigErrorOutro: {
+		English: "Fix the file(s) above and push again, or comment `recheck` to retry.",
+		French:  "Corrigez le ou les fichiers ci-dessus et poussez de nouveau, ou commentez `recheck` pour réessayer.",
+	},
+	PermissionUnchecked: {
+		English: "`apply` refused: the permission of @%s on this repository could not be checked.",
+		French:  "`apply` refusé : la permission de @%s sur ce dépôt n'a pas pu être vérifiée.",
+	},
+	PermissionTooLow: {
+		English: "`apply` requires write, maintain or admin permission; @%s has `%s`.",
+		French:  "`apply` exige la permission write, maintain ou admin ; @%s a `%s`.",
+	},
+	LoadingPullRequestFailed: {
+		English: "loading the pull request failed: `%s`",
+		French:  "le chargement de la demande de tirage a échoué : `%s`",
+	},
+	LoadingConfigFailed: {
+		English: "loading config failed: `%s`",
+		French:  "le chargement de la configuration a échoué : `%s`",
+	},
+	ReconcileFailed: {
+		English: "reconcile failed: `%s`",
+		French:  "la réconciliation a échoué : `%s`",
+	},
+	HelpTitle: {
+		English: "**%s** commands:",
+		French:  "Commandes de **%s** :",
+	},
+	HelpRecheck: {
+		English: "`@%s recheck` (alias `diff`) — dry-run this pull request's head and refresh the diff comment.",
+		French:  "`@%s recheck` (alias `diff`) — lance une simulation sur la tête de cette demande de tirage et actualise le commentaire des changements.",
+	},
+	HelpApply: {
+		English: "`@%s apply` — apply the default branch's configuration now. Requires write, maintain or admin permission.",
+		French:  "`@%s apply` — applique maintenant la configuration de la branche par défaut. Exige la permission write, maintain ou admin.",
+	},
+	HelpHelp: {
+		English: "`@%s help` — show this message.",
+		French:  "`@%s help` — affiche ce message.",
+	},
+
+	HelpBodyMalformed: {
+		English: "The request body is not a JSON object this endpoint accepts, or it is larger than 1 MiB. Send the fields the README lists for this endpoint.",
+		French:  "Le corps de la requête n'est pas un objet JSON que cet appel accepte, ou il dépasse 1 Mio. Envoyez les champs que le README indique pour cet appel.",
+	},
+	HelpRepositoryRequired: {
+		English: "The request names no repository. Set both `owner` and `repo` in the JSON body.",
+		French:  "La requête ne nomme aucun dépôt. Renseignez `owner` et `repo` dans le corps JSON.",
+	},
+	HelpUnauthenticated: {
+		English: "The request carries no credential this server accepts. Send a GitHub Actions OIDC token whose audience is `OIDC_AUDIENCE`, or the static `API_TOKEN`, as a Bearer token in the `Authorization` header.",
+		French:  "La requête ne porte aucun identifiant que ce serveur accepte. Envoyez un jeton OIDC de GitHub Actions dont l'audience est `OIDC_AUDIENCE`, ou le jeton statique `API_TOKEN`, comme jeton Bearer dans l'en-tête `Authorization`.",
+	},
+	HelpRepositoryOutOfScope: {
+		English: "This credential is scoped to `%s` and cannot act on another repository. Name that repository, or call from a workflow in the repository you name.",
+		French:  "Cet identifiant est limité à `%s` et ne peut pas agir sur un autre dépôt. Nommez ce dépôt, ou appelez depuis un workflow du dépôt que vous nommez.",
+	},
+	HelpApplyEventNotAllowed: {
+		English: "This workflow event may only request dry runs. Apply from a `push`, `workflow_dispatch` or `schedule` run on the default branch, or set `dry_run` to `true`.",
+		French:  "Cet événement de workflow ne peut demander que des simulations. Appliquez depuis une exécution `push`, `workflow_dispatch` ou `schedule` sur la branche par défaut, ou mettez `dry_run` à `true`.",
+	},
+	HelpApplyRefNotAllowed: {
+		English: "An apply needs a token minted on the repository's current default branch, whose repository and owner IDs match GitHub's. Run the workflow on the default branch, or set `dry_run` to `true`.",
+		French:  "Une application exige un jeton émis sur la branche par défaut actuelle du dépôt, dont les identifiants de dépôt et de propriétaire correspondent à ceux de GitHub. Lancez le workflow sur la branche par défaut, ou mettez `dry_run` à `true`.",
+	},
+	HelpRepositoryUnverifiable: {
+		English: "GitHub did not confirm the repository's identity and default branch, so the apply was refused. Retry later, and give the operator the `trace_id` if it keeps failing.",
+		French:  "GitHub n'a pas confirmé l'identité et la branche par défaut du dépôt : l'application est refusée. Réessayez plus tard, et donnez le `trace_id` à l'opérateur si l'échec se répète.",
+	},
+	HelpSettingsInvalid: {
+		English: "The repository's `.github/settings/` files do not load. Send them to `POST /api/validate` to see each issue by file.",
+		French:  "Les fichiers `.github/settings/` du dépôt ne se chargent pas. Envoyez-les à `POST /api/validate` pour voir chaque problème par fichier.",
+	},
+	HelpInternalError: {
+		English: "The server could not finish this request. Retry, and give the operator the `trace_id` if it fails again.",
+		French:  "Le serveur n'a pas pu terminer cette requête. Réessayez, et donnez le `trace_id` à l'opérateur si l'échec se répète.",
+	},
+}
