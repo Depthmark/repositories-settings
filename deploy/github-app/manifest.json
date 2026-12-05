@@ -1,0 +1,34 @@
+{
+  "name": "repositories-settings",
+  "url": "https://github.com/Depthmark/repositories-settings",
+  "description": "Declarative GitHub repository configuration-as-code. Reconciles .github/settings/*.yml against live repo state.",
+  "public": false,
+  "redirect_url": "https://registration.example.com/github-app/callback",
+  "hook_attributes": {
+    "url": "https://repo-settings.example.com/webhook",
+    "active": true
+  },
+  "default_events": [
+    "push",
+    "pull_request",
+    "issue_comment"
+  ],
+  "default_permissions": {
+    "administration": "write",
+    "actions": "write",
+    "contents": "read",
+    "deployments": "write",
+    "environments": "write",
+    "issues": "read",
+    "metadata": "read",
+    "pages": "write",
+    "pull_requests": "write",
+    "secrets": "write",
+    "actions_variables": "write",
+    "repository_hooks": "write",
+    "repository_custom_properties": "write",
+    "members": "write",
+    "organization_administration": "read",
+    "organization_custom_properties": "admin"
+  }
+}

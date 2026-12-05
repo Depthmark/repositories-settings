@@ -307,7 +307,9 @@ registration service:
 1. In the owning organization's **Settings > Developer settings > GitHub
    Apps**, create an App. Set its webhook URL to
    `https://repo-settings.example.com/webhook` and choose a webhook secret.
-   Set the permissions and event subscriptions listed below. See
+   Set the permissions and event subscriptions in
+   [`deploy/github-app/manifest.json`](deploy/github-app/manifest.json),
+   explained below. See
    [GitHub's registration instructions](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app).
 2. Record the App ID and generate a private key on the App's settings
    page. Store the downloaded PEM in the deployment's secret store. See
@@ -317,50 +319,34 @@ registration service:
    above. Install the App on the target repositories and the configured
    admin repository.
 
-The following manifest is a reference for registration tooling. This
-service has no manifest callback route. To automate registration, a
-separate handler must receive `redirect_url`, validate `state`, and
-exchange the returned code using
-`POST /app-manifests/{code}/conversions` within one hour. Pointing the
-redirect at GitHub's settings page does not perform that exchange. See
-the [manifest handshake](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest).
+### Register from the manifest
 
-```json
-{
-  "name": "repositories-settings",
-  "url": "https://github.com/Depthmark/repositories-settings",
-  "description": "Declarative GitHub repository configuration-as-code. Reconciles .github/settings/*.yml against live repo state.",
-  "public": false,
-  "redirect_url": "https://registration.example.com/github-app/callback",
-  "hook_attributes": {
-    "url": "https://repo-settings.example.com/webhook",
-    "active": true
-  },
-  "default_events": [
-    "push",
-    "pull_request",
-    "issue_comment"
-  ],
-  "default_permissions": {
-    "administration": "write",
-    "actions": "write",
-    "contents": "read",
-    "deployments": "write",
-    "environments": "write",
-    "issues": "read",
-    "metadata": "read",
-    "pages": "write",
-    "pull_requests": "write",
-    "secrets": "write",
-    "actions_variables": "write",
-    "repository_hooks": "write",
-    "repository_custom_properties": "write",
-    "members": "write",
-    "organization_administration": "read",
-    "organization_custom_properties": "admin"
-  }
-}
-```
+[`deploy/github-app/manifest.json`](deploy/github-app/manifest.json) holds
+every permission and event the service needs. Copy it and change:
+
+| Field                 | Set it to                                               |
+| --------------------- | ------------------------------------------------------- |
+| `name`                | A name no other GitHub App uses, such as `acme-repo-settings` |
+| `hook_attributes.url` | The service's public `/webhook` URL                     |
+| `redirect_url`        | A page you control, which receives GitHub's one-time `code` |
+| `url`, `description`  | Optional: your own link and wording                     |
+
+Then register it through GitHub's
+[manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest):
+
+1. From a browser, POST the JSON as the `manifest` form field, with a
+   random `state`, to `https://github.com/organizations/<org>/settings/apps/new`.
+2. After you confirm, GitHub redirects to `redirect_url` with `code` and
+   `state`. Check that `state` is the one you sent.
+3. Within one hour, exchange the code:
+   `curl -X POST -H "Accept: application/vnd.github+json" https://api.github.com/app-manifests/<code>/conversions`.
+   The answer holds the App's `id`, `pem` and `webhook_secret`: store them
+   as `APP_ID`, `PRIVATE_KEY` and `WEBHOOK_SECRET`.
+
+This service has no manifest callback route, so `redirect_url` must be a
+page you control. Pointing it at GitHub's settings page does not perform
+the exchange. A test keeps the file in step with the permission table
+below and with the events the service handles.
 
 ### Why each permission is required
 
