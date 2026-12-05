@@ -75,6 +75,13 @@ func main() {
 		log.Info("static API_TOKEN accepted on /api routes; it is not repository-scoped")
 	}
 
+	// /metrics shares ADDR with /webhook and /api, so any pod that reaches
+	// the service can scrape it unless a token or a NetworkPolicy stops it.
+	metricsToken := os.Getenv("METRICS_AUTH_TOKEN")
+	if metricsToken == "" {
+		log.Warn("METRICS_AUTH_TOKEN is unset; /metrics is unauthenticated")
+	}
+
 	registry := prometheus.NewRegistry()
 	metrics.Register(registry)
 
@@ -185,6 +192,7 @@ func main() {
 		Reconciler:      rec,
 		WebhookVerifier: webhookVerifier,
 		APIToken:        apiToken,
+		MetricsToken:    metricsToken,
 		OIDC:            verifier,
 
 		AllowUnauthenticated: allowUnauthenticated,
