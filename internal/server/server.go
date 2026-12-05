@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/config"
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
 	"github.com/Depthmark/repositories-settings/internal/metrics"
@@ -72,6 +73,12 @@ type Deps struct {
 	// AppSlug is the GitHub App's URL slug (e.g. "repo-settings"); used
 	// to recognise mentions in PR comments. Falls back to "repo-settings".
 	AppSlug string
+
+	// Language is the operator's DEFAULT_LANGUAGE: every PR comment and
+	// /api/check summary is written in it, and an /api error uses it when
+	// Accept-Language picks no language the catalog carries (ADR 0003).
+	// The zero value writes English.
+	Language catalog.Language
 	// DisabledResources is the operator-level deny-set surfaced both
 	// to /api/validate (warns when YAML configures a disabled section)
 	// and used to populate the Reconciler's deny-set at boot.

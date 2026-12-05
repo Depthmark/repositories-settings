@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
 )
 
@@ -111,13 +112,14 @@ func CanApply(p ghclient.RepoPermission) bool {
 }
 
 // HelpMarkdown is what the bot replies when asked for help or when an
-// unrecognized verb follows a valid trigger.
-func HelpMarkdown(slug string) string {
+// unrecognized verb follows a valid trigger. The commands stay English in
+// every language, so one command set works everywhere (ADR 0003).
+func HelpMarkdown(slug string, lang catalog.Language) string {
 	if slug == "" {
 		slug = "repo-settings"
 	}
-	return "**" + slug + "** commands:\n\n" +
-		"- `@" + slug + " recheck` (alias `diff`) — dry-run this pull request's head and refresh the diff comment.\n" +
-		"- `@" + slug + " apply` — apply the default branch's configuration now. Requires write, maintain or admin permission.\n" +
-		"- `@" + slug + " help` — show this message.\n"
+	return lang.Text(catalog.HelpTitle, slug) + "\n\n" +
+		"- " + lang.Text(catalog.HelpRecheck, slug) + "\n" +
+		"- " + lang.Text(catalog.HelpApply, slug) + "\n" +
+		"- " + lang.Text(catalog.HelpHelp, slug) + "\n"
 }

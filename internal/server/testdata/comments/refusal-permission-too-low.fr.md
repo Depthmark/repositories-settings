@@ -1,0 +1,1 @@
+:lock: `apply` exige la permission write, maintain ou admin ; @octocat a `triage`.

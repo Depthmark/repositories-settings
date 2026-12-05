@@ -112,20 +112,20 @@ func requireApply(w http.ResponseWriter, r *http.Request, d Deps, c caller, repo
 	switch c.EventName {
 	case "push", "workflow_dispatch", "schedule":
 	default:
-		http.Error(w, "forbidden: this workflow event may only request dry runs", http.StatusForbidden)
+		writeAPIError(w, r, d, errApplyEventNotAllowed, nil)
 		return false
 	}
 	ctx := ghclient.WithCall(r.Context(), ghclient.PriorityMergeApply, repo.Owner, ghapi.RouteRepo)
 	metadata, _, err := d.Client.GH().Repositories.Get(ctx, repo.Owner, repo.Name)
 	if err != nil {
 		d.Logger.Warn("cannot verify workflow apply scope", "repo", repo.String(), "error", err)
-		http.Error(w, "cannot verify repository identity and default branch", http.StatusBadGateway)
+		writeAPIError(w, r, d, errRepositoryUnverifiable, nil)
 		return false
 	}
 	if metadata.GetDefaultBranch() == "" || c.Ref != "refs/heads/"+metadata.GetDefaultBranch() ||
 		c.RepositoryID != strconv.FormatInt(metadata.GetID(), 10) ||
 		c.RepositoryOwnerID != strconv.FormatInt(metadata.GetOwner().GetID(), 10) {
-		http.Error(w, "forbidden: apply requires the current repository identity and default branch", http.StatusForbidden)
+		writeAPIError(w, r, d, errApplyRefNotAllowed, nil)
 		return false
 	}
 	return true
@@ -138,7 +138,7 @@ func requireApply(w http.ResponseWriter, r *http.Request, d Deps, c caller, repo
 func requireCaller(w http.ResponseWriter, r *http.Request, d Deps) (caller, bool) {
 	c, ok := authorize(r, d)
 	if !ok {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeAPIError(w, r, d, errUnauthenticated, nil)
 		return caller{}, false
 	}
 	return c, true
@@ -159,7 +159,7 @@ func requireScope(w http.ResponseWriter, r *http.Request, d Deps, c caller, repo
 		"credential", c.Kind, "scope", c.Repository, "requested", repo.String(),
 		"trace_id", TraceIDFromContext(r.Context()))
 	metrics.AuthorizationsTotal.WithLabelValues(c.Kind, "wrong_repository").Inc()
-	http.Error(w, "forbidden: this credential is scoped to "+c.Repository, http.StatusForbidden)
+	writeAPIError(w, r, d, errRepositoryOutOfScope, nil, c.Repository)
 	return false
 }
 

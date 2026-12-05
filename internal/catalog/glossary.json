@@ -1,0 +1,30 @@
+{
+  "_comment": [
+    "Terminology for the English and French catalog entries in entries.go.",
+    "TestEntries_FollowTheGlossary enforces both lists on every entry.",
+    "'never_translate' holds names that appear in French exactly as often as in English.",
+    "'terms' gives each concept one French rendering: when the English text names it, the French text must contain it."
+  ],
+  "never_translate": [
+    "repo-settings",
+    "GitHub",
+    "GitHub App",
+    "GitHub Actions",
+    "YAML",
+    "JSON",
+    "OIDC",
+    "Bearer",
+    "README"
+  ],
+  "terms": {
+    "admin repository": "dépôt d'administration",
+    "branch protection": "protection de branche",
+    "default branch": "branche par défaut",
+    "dry run": "simulation",
+    "dry-run": "simulation",
+    "operator": "opérateur",
+    "org policy": "politique de l'organisation",
+    "pull request": "demande de tirage",
+    "repository": "dépôt"
+  }
+}

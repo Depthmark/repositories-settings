@@ -5,13 +5,14 @@ import (
 	"testing"
 
 	"github.com/Depthmark/repositories-settings/internal/applier"
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/diff"
 )
 
 // A clean dry-run with no diffs and no failed lanes produces the
 // "no changes" verdict — no Errors header, no apply hint.
 func TestFormatReportMarkdown_NoChanges(t *testing.T) {
-	out := FormatReportMarkdown(&Report{DryRun: true})
+	out := FormatReportMarkdown(&Report{DryRun: true}, catalog.English)
 	for _, want := range []string{
 		"repo-settings — no changes",
 		"<summary>What's changing</summary>",
@@ -44,7 +45,7 @@ func TestFormatReportMarkdown_VerdictDryRunReadyToApply(t *testing.T) {
 			{Resource: "rulesets.x", Action: diff.Delete},
 		},
 	}
-	out := FormatReportMarkdown(rep)
+	out := FormatReportMarkdown(rep, catalog.English)
 	for _, want := range []string{
 		"## :large_blue_circle: repo-settings — 3 change(s) ready to apply",
 		"**1 add · 1 modify · 1 remove**",
@@ -69,7 +70,7 @@ func TestFormatReportMarkdown_VerdictAppliedSuccess(t *testing.T) {
 			{Resource: "teams.alpha", Action: diff.Create},
 		},
 	}
-	out := FormatReportMarkdown(rep)
+	out := FormatReportMarkdown(rep, catalog.English)
 	if !strings.Contains(out, "applied 1 change(s)") {
 		t.Errorf("expected applied verdict:\n%s", out)
 	}
@@ -94,7 +95,7 @@ func TestFormatReportMarkdown_VerdictBlockedShowsErrorsFirst(t *testing.T) {
 			{Resource: "teams.alpha", Action: applier.Created, Success: true},
 		},
 	}
-	out := FormatReportMarkdown(rep)
+	out := FormatReportMarkdown(rep, catalog.English)
 	for _, want := range []string{
 		"## :rotating_light: repo-settings — blocked (2 error(s))",
 		"<summary>:no_entry: 2 error(s) — these block the apply</summary>",
@@ -134,7 +135,7 @@ func TestFormatReportMarkdown_TrimsMultilineErrors(t *testing.T) {
 				Error: "github PUT /rulesets/3: 422\n{\n  \"message\": \"Validation Failed\"\n}"},
 		},
 	}
-	out := FormatReportMarkdown(rep)
+	out := FormatReportMarkdown(rep, catalog.English)
 	if !strings.Contains(out, "github PUT /rulesets/3: 422") {
 		t.Fatalf("expected first error line:\n%s", out)
 	}
@@ -149,14 +150,14 @@ func TestFormatReportMarkdown_EscapesPipeInError(t *testing.T) {
 			{Resource: "x", Action: applier.Updated, Success: false, Error: "a | b | c"},
 		},
 	}
-	out := FormatReportMarkdown(rep)
+	out := FormatReportMarkdown(rep, catalog.English)
 	if !strings.Contains(out, `a \| b \| c`) {
 		t.Fatalf("expected pipes escaped:\n%s", out)
 	}
 }
 
 func TestFormatReportMarkdown_NilSafe(t *testing.T) {
-	if got := FormatReportMarkdown(nil); got != "" {
+	if got := FormatReportMarkdown(nil, catalog.English); got != "" {
 		t.Fatalf("expected empty for nil report, got %q", got)
 	}
 }
@@ -178,7 +179,7 @@ func TestFormatReportMarkdown_SkippedAboveDiffAndOpen(t *testing.T) {
 			{Resource: "teams.alpha", Action: applier.Created, Success: true},
 		},
 	}
-	out := FormatReportMarkdown(rep)
+	out := FormatReportMarkdown(rep, catalog.English)
 
 	for _, want := range []string{
 		"1 change(s) ready to apply",
@@ -219,7 +220,7 @@ func TestFormatReportMarkdown_SkippedOnlyHasNoChangesVerdict(t *testing.T) {
 			{Resource: "secrets", Action: applier.Skipped, Success: true, Error: "disabled by operator policy"},
 		},
 	}
-	out := FormatReportMarkdown(rep)
+	out := FormatReportMarkdown(rep, catalog.English)
 	for _, want := range []string{
 		"no changes",
 		"**1 skipped by operator policy**",

@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/config"
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
 	"github.com/Depthmark/repositories-settings/internal/logger"
@@ -30,6 +31,15 @@ import (
 func main() {
 	log := logger.New(env("LOG_LEVEL", "info"))
 	slog.SetDefault(log)
+
+	// Read before anything else, so a typo stops the service with this
+	// setting's name rather than after the GitHub App is wired up.
+	language, err := loadLanguage(os.Getenv)
+	if err != nil {
+		log.Error("language configuration", "error", err)
+		os.Exit(1)
+	}
+	log.Info("default language", "language", language)
 
 	addr := env("ADDR", ":8080")
 	apiURL := env("GITHUB_API_URL", "https://api.github.com")
@@ -182,6 +192,7 @@ func main() {
 		Settings:             settingsLoader,
 		AppSlug:              env("APP_SLUG", "repo-settings"),
 		DisabledResources:    disabled,
+		Language:             language,
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -193,6 +204,21 @@ func main() {
 		os.Exit(1)
 	}
 	log.Info("server stopped")
+}
+
+// loadLanguage reads DEFAULT_LANGUAGE, the language of every PR comment and
+// of an /api error whose request picks no language (ADR 0003). It is English
+// when unset, and any value other than "en" or "fr" is refused.
+func loadLanguage(getenv func(string) string) (catalog.Language, error) {
+	value := getenv("DEFAULT_LANGUAGE")
+	if value == "" {
+		return catalog.English, nil
+	}
+	language, err := catalog.ParseLanguage(value)
+	if err != nil {
+		return "", fmt.Errorf("DEFAULT_LANGUAGE: %w", err)
+	}
+	return language, nil
 }
 
 // buildOIDCVerifier constructs the workflow-token verifier from the

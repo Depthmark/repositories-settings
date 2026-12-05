@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/config"
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
 	"github.com/Depthmark/repositories-settings/internal/logger"
@@ -95,7 +96,7 @@ func TestReconcile_PolicyBlocksDryRunToo(t *testing.T) {
 		t.Fatal("dry runs must report the refusal, not hide it")
 	}
 
-	out := FormatReportMarkdown(rep)
+	out := FormatReportMarkdown(rep, catalog.English)
 	for _, want := range []string{
 		"refused by org policy",
 		"org policy violation",
@@ -130,7 +131,7 @@ func TestReconcile_PolicyWarningDoesNotBlock(t *testing.T) {
 	if rep.Blocked {
 		t.Fatal("a warning must not block the apply")
 	}
-	out := FormatReportMarkdown(rep)
+	out := FormatReportMarkdown(rep, catalog.English)
 	if !strings.Contains(out, "org policy warning") {
 		t.Errorf("the warning should still be reported:\n%s", out)
 	}

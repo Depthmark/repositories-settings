@@ -3,6 +3,8 @@ package diff
 import (
 	"strings"
 	"testing"
+
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 )
 
 func TestFieldsIgnoresUnmanaged(t *testing.T) {
@@ -97,7 +99,7 @@ func TestSingleResourceFourCases(t *testing.T) {
 }
 
 func TestFormatMarkdownEmpty(t *testing.T) {
-	out := FormatMarkdown(nil)
+	out := FormatMarkdown(nil, catalog.English)
 	if !strings.Contains(out, "No resources to inspect") {
 		t.Fatalf("got %q", out)
 	}
@@ -112,7 +114,7 @@ func TestFormatMarkdown_AllNoopShowsOnlyUnchangedDetails(t *testing.T) {
 	out := FormatMarkdown([]Diff{
 		{Resource: "teams.x", Action: Noop},
 		{Resource: "rulesets.y", Action: Noop},
-	})
+	}, catalog.English)
 	for _, want := range []string{
 		"2 resource(s) inspected",
 		"0 add",
@@ -149,7 +151,7 @@ func TestFormatMarkdown_SectionOrderRiskDescending(t *testing.T) {
 			Changes: []FieldChange{{Path: "permission", From: nil, To: "push"}}},
 		{Resource: "teams.beta", Action: Delete},
 		{Resource: "rulesets.gamma", Action: Noop},
-	})
+	}, catalog.English)
 	for _, want := range []string{
 		"4 resource(s) inspected",
 		"1 add · 1 modify · 1 remove · 1 unchanged",
@@ -181,7 +183,7 @@ func TestFormatMarkdown_SectionOrderRiskDescending(t *testing.T) {
 func TestFormatMarkdown_EmptySectionsAreOmitted(t *testing.T) {
 	out := FormatMarkdown([]Diff{
 		{Resource: "teams.x", Action: Create, Changes: []FieldChange{{Path: "permission", From: nil, To: "push"}}},
-	})
+	}, catalog.English)
 	if !strings.Contains(out, "<summary>➕ Add (1)") {
 		t.Errorf("Add section missing:\n%s", out)
 	}
@@ -204,7 +206,7 @@ func TestFormatMarkdown_StableOrderingWithinSection(t *testing.T) {
 		{Resource: "teams.zeta", Action: Create},
 		{Resource: "teams.alpha", Action: Create},
 		{Resource: "teams.beta", Action: Create},
-	})
+	}, catalog.English)
 	a := strings.Index(out, "teams.alpha")
 	b := strings.Index(out, "teams.beta")
 	z := strings.Index(out, "teams.zeta")
@@ -218,7 +220,7 @@ func TestFormatMarkdown_StableOrderingWithinSection(t *testing.T) {
 func TestFormatMarkdown_NoChangeWrappedInDetails(t *testing.T) {
 	out := FormatMarkdown([]Diff{
 		{Resource: "teams.x", Action: Noop},
-	})
+	}, catalog.English)
 	if !strings.Contains(out, "<details>") || !strings.Contains(out, "</details>") {
 		t.Fatalf("expected <details> wrapper around No-change entries:\n%s", out)
 	}
@@ -237,7 +239,7 @@ func TestFormatMarkdown_StringValuesAreNotHTMLEscaped(t *testing.T) {
 			Changes: []FieldChange{
 				{Path: "url_template", From: nil, To: "https://example.com/INC-<num>"},
 			}},
-	})
+	}, catalog.English)
 	// The fix: encoding/json's default SetEscapeHTML(true) would
 	// produce `INC-<num>` which renders as raw escapes
 	// inside backticks. With SetEscapeHTML(false) the angle brackets
@@ -265,7 +267,7 @@ func TestFormatMarkdown_DropsIdentityRowsOnAdd(t *testing.T) {
 				{Path: "slug", From: nil, To: "platform"},    // drop
 				{Path: "permission", From: nil, To: "admin"}, // keep
 			}},
-	})
+	}, catalog.English)
 	// Identity rows must not appear.
 	if strings.Contains(out, "| `name` |") {
 		t.Errorf("name row should be filtered out when it duplicates the subkey:\n%s", out)
@@ -291,7 +293,7 @@ func TestFormatMarkdown_KeepsIdentityRowsOnModify(t *testing.T) {
 			Changes: []FieldChange{
 				{Path: "slug", From: "old-alpha", To: "alpha"},
 			}},
-	})
+	}, catalog.English)
 	if !strings.Contains(out, "| `slug` |") {
 		t.Errorf("slug row should be kept on Modify (real change):\n%s", out)
 	}
@@ -307,7 +309,7 @@ func TestFormatMarkdown_TwoColumnLayoutWithArrows(t *testing.T) {
 			Changes: []FieldChange{{Path: "has_issues", From: true, To: false}}},
 		{Resource: "teams.x", Action: Create,
 			Changes: []FieldChange{{Path: "permission", From: nil, To: "push"}}},
-	})
+	}, catalog.English)
 	if !strings.Contains(out, "| Field | Change |") {
 		t.Fatalf("expected 2-col table header:\n%s", out)
 	}

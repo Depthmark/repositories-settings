@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/config"
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
 	"github.com/Depthmark/repositories-settings/internal/metrics"
@@ -189,14 +190,14 @@ func (h *webhookHandler) handleIssueComment(w http.ResponseWriter, ctx context.C
 
 	switch cmd.Command {
 	case CmdHelp:
-		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, p.Issue.Number, HelpMarkdown(h.deps.AppSlug))
+		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, p.Issue.Number, HelpMarkdown(h.deps.AppSlug, h.deps.Language))
 		writeJSON(w, http.StatusOK, map[string]any{"received": true, "command": "help"})
 	case CmdRecheck:
 		// issue_comment carries no head SHA, and an empty ref loads the
 		// default branch, which would replace the PR's plan with main's.
 		sha, err := h.deps.Client.PullRequestHeadSHA(ctx, repo, p.Issue.Number)
 		if err != nil {
-			h.commentError(ctx, repo, p.Issue.Number, "loading the pull request", err)
+			h.commentError(ctx, repo, p.Issue.Number, catalog.LoadingPullRequestFailed, err)
 			h.fail(w, ctx, err)
 			return
 		}
@@ -209,17 +210,17 @@ func (h *webhookHandler) handleIssueComment(w http.ResponseWriter, ctx context.C
 		// unmerged settings would bypass review.
 		res, err := h.deps.Settings(ctx, repo, "")
 		if err != nil {
-			h.commentError(ctx, repo, p.Issue.Number, "loading config", err)
+			h.commentError(ctx, repo, p.Issue.Number, catalog.LoadingConfigFailed, err)
 			h.fail(w, ctx, err)
 			return
 		}
 		rep, err := reconcile(ctx, h.deps, repo, res, config.TriggerManual, false)
 		if err != nil {
-			h.commentError(ctx, repo, p.Issue.Number, "reconcile", err)
+			h.commentError(ctx, repo, p.Issue.Number, catalog.ReconcileFailed, err)
 			h.fail(w, ctx, err)
 			return
 		}
-		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, p.Issue.Number, formatApplyReport(rep))
+		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, p.Issue.Number, formatApplyReport(rep, h.deps.Language))
 		writeJSON(w, http.StatusOK, rep)
 	}
 }
@@ -235,8 +236,7 @@ func (h *webhookHandler) authorizeApply(w http.ResponseWriter, ctx context.Conte
 		h.deps.Logger.Warn("apply refused: permission lookup failed",
 			"repo", repo.String(), "pr", prNumber, "user", login,
 			"status", ghclient.StatusCode(err), "err", err)
-		body := fmt.Sprintf(":lock: `apply` refused: the permission of @%s on this repository could not be checked.", login)
-		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, body)
+		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, formatPermissionUnchecked(login, h.deps.Language))
 		h.fail(w, ctx, err)
 		return false
 	}
@@ -245,8 +245,7 @@ func (h *webhookHandler) authorizeApply(w http.ResponseWriter, ctx context.Conte
 		if role == "" {
 			role = perm.Permission
 		}
-		body := fmt.Sprintf(":lock: `apply` requires write, maintain or admin permission; @%s has `%s`.", login, role)
-		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, body)
+		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, formatPermissionTooLow(login, role, h.deps.Language))
 		writeJSON(w, http.StatusOK, map[string]any{"received": true, "rejected": "insufficient permission", "permission": role})
 		return false
 	}
@@ -270,7 +269,7 @@ func (h *webhookHandler) runDryRunAndComment(
 		// problem to fix, so render them in the PR. Failures from
 		// network/auth are not — they go to the HTTP response only.
 		if isConfigError(err) {
-			_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, formatConfigErrors(err))
+			_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, formatConfigErrors(err, h.deps.Language))
 			writeJSON(w, http.StatusOK, map[string]any{"received": true, "config_error": err.Error()})
 			return
 		}
@@ -284,7 +283,7 @@ func (h *webhookHandler) runDryRunAndComment(
 		h.fail(w, ctx, err)
 		return
 	}
-	body := formatDryRunComment(rep)
+	body := formatDryRunComment(rep, h.deps.Language)
 	if _, err := upsertStickyComment(ctx, h.deps.Client, repo, prNumber, body); err != nil {
 		// Comment failure shouldn't fail the webhook ack — log and
 		// return the report.
@@ -293,8 +292,9 @@ func (h *webhookHandler) runDryRunAndComment(
 	writeJSON(w, http.StatusOK, rep)
 }
 
-func (h *webhookHandler) commentError(ctx context.Context, repo config.Repo, prNumber int, phase string, err error) {
-	body := fmt.Sprintf(":warning: %s failed: `%s`", phase, err.Error())
+// commentError posts what failed, the catalog entry key, with err's text.
+func (h *webhookHandler) commentError(ctx context.Context, repo config.Repo, prNumber int, key catalog.Key, err error) {
+	body := ":warning: " + h.deps.Language.Text(key, err.Error())
 	_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, body)
 }
 
@@ -303,16 +303,28 @@ func (h *webhookHandler) commentError(ctx context.Context, repo config.Repo, prN
 // including the verdict line and the apply hint — so the bot's
 // sticky comment and the workflow's /api/check `summary` are
 // byte-identical. No wrapper here.
-func formatDryRunComment(rep *reconciler.Report) string {
-	return reconciler.FormatReportMarkdown(rep)
+func formatDryRunComment(rep *reconciler.Report, lang catalog.Language) string {
+	return reconciler.FormatReportMarkdown(rep, lang)
+}
+
+// formatPermissionUnchecked is the body posted when GitHub could not
+// say what permission the commenter holds, so apply was refused.
+func formatPermissionUnchecked(login string, lang catalog.Language) string {
+	return ":lock: " + lang.Text(catalog.PermissionUnchecked, login)
+}
+
+// formatPermissionTooLow is the body posted when the commenter's role
+// is below write, so apply was refused.
+func formatPermissionTooLow(login, role string, lang catalog.Language) string {
+	return ":lock: " + lang.Text(catalog.PermissionTooLow, login, role)
 }
 
 // formatApplyReport is the body posted after a successful apply.
-func formatApplyReport(rep *reconciler.Report) string {
+func formatApplyReport(rep *reconciler.Report, lang catalog.Language) string {
 	var b strings.Builder
-	b.WriteString("## repo-settings — applied\n\n")
+	b.WriteString("## " + lang.Text(catalog.ApplyTitle) + "\n\n")
 	if len(rep.Applied) == 0 {
-		b.WriteString("No mutations were necessary; configuration already matched.\n")
+		b.WriteString(lang.Text(catalog.ApplyNothing) + "\n")
 		return b.String()
 	}
 	ok, fail := 0, 0
@@ -323,9 +335,9 @@ func formatApplyReport(rep *reconciler.Report) string {
 			fail++
 		}
 	}
-	fmt.Fprintf(&b, "- :white_check_mark: %d successful\n", ok)
+	fmt.Fprintf(&b, "- :white_check_mark: %s\n", lang.Text(catalog.ApplySucceeded, ok))
 	if fail > 0 {
-		fmt.Fprintf(&b, "- :x: %d failed\n\n", fail)
+		fmt.Fprintf(&b, "- :x: %s\n\n", lang.Text(catalog.ApplyFailed, fail))
 		for _, r := range rep.Applied {
 			if r.Success {
 				continue
@@ -338,10 +350,10 @@ func formatApplyReport(rep *reconciler.Report) string {
 
 // formatConfigErrors renders a friendly view of validation errors so
 // the contributor sees what to fix. errors.Join leaves are unwrapped.
-func formatConfigErrors(err error) string {
+func formatConfigErrors(err error, lang catalog.Language) string {
 	var b strings.Builder
-	b.WriteString("## repo-settings — configuration error\n\n")
-	b.WriteString("The bot couldn't parse the configuration in this branch:\n\n")
+	b.WriteString("## " + lang.Text(catalog.ConfigErrorTitle) + "\n\n")
+	b.WriteString(lang.Text(catalog.ConfigErrorIntro) + "\n\n")
 	for _, leaf := range flattenErrors(err) {
 		var ve *config.ValidationError
 		if errors.As(leaf, &ve) {
@@ -354,7 +366,7 @@ func formatConfigErrors(err error) string {
 		}
 		fmt.Fprintf(&b, "- %s\n", leaf.Error())
 	}
-	b.WriteString("\nFix the file(s) above and push again, or comment `recheck` to retry.")
+	b.WriteString("\n" + lang.Text(catalog.ConfigErrorOutro))
 	return b.String()
 }
 
