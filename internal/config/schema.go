@@ -26,6 +26,9 @@ const (
 	TriggerWebhook Trigger = "webhook"
 	TriggerCron    Trigger = "cron"
 	TriggerManual  Trigger = "manual"
+	// TriggerDrift is the dry run a settings change made outside
+	// repo-settings starts; it reports and never applies (task 0026).
+	TriggerDrift Trigger = "drift"
 )
 
 // PolicySeverity values for org-policy violations.

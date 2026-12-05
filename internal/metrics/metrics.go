@@ -102,6 +102,8 @@ var (
 // without panicking on duplicates.
 func Register(r prometheus.Registerer) {
 	r.MustRegister(
+		DriftEventsTotal,
+		DriftDetectedTotal,
 		ReconcileTotal,
 		ReconcileDuration,
 		ApplierTotal,
@@ -115,6 +117,27 @@ func Register(r prometheus.Registerer) {
 		AuthorizationsTotal,
 	)
 }
+
+// The drift series. Both labels of DriftEventsTotal come from fixed sets:
+// the settings events the App subscribes to, and the results the drift
+// watch gives them. DriftDetectedTotal's resource is the resource group
+// ("branches", "repository"), never a branch or ruleset name.
+var (
+	DriftEventsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "repo_settings_drift_events_total",
+			Help: "Settings change events by event and result: checked, own_change, coalesced, unmanaged, ignored, no_repository, policy_blocked, failed or dropped.",
+		},
+		[]string{"event", "result"},
+	)
+	DriftDetectedTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "repo_settings_drift_detected_total",
+			Help: "Drift checks that found live settings differing from the YAML, by resource group.",
+		},
+		[]string{"resource"},
+	)
+)
 
 // Handler exposes /metrics for the given gatherer.
 func Handler(g prometheus.Gatherer) http.Handler {

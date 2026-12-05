@@ -59,7 +59,7 @@ func TestWebhook_SerializesReconcilesPerRepo(t *testing.T) {
 			return config.RepoOnly(&config.Settings{Repo: &config.RepoConfig{Description: config.Ptr("y")}}), nil
 		},
 	}
-	h := newWebhookHandler(deps)
+	h := newWebhookHandler(deps, newDriftWatch(deps))
 
 	body := `{"ref":"refs/heads/main","repository":{"owner":{"login":"o"},"name":"r","default_branch":"main"}}`
 	var wg sync.WaitGroup

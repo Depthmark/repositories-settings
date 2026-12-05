@@ -95,6 +95,7 @@ type Server struct {
 	httpSrv *http.Server
 	ready   *atomic.Bool
 	logger  *slog.Logger
+	drift   *driftWatch
 }
 
 // New constructs a Server bound to addr.
@@ -111,7 +112,8 @@ func New(addr string, d Deps) *Server {
 
 	// No limitBody here: the verifier caps the body itself, so a larger one
 	// is refused as too large rather than read as a bad signature.
-	mux.Handle("POST /webhook", newWebhookHandler(d))
+	drift := newDriftWatch(d)
+	mux.Handle("POST /webhook", newWebhookHandler(d, drift))
 	mux.Handle("POST /api/reconcile", limitBody(MaxAPIBody, &reconcileHandler{deps: d}))
 	mux.Handle("POST /api/validate", limitBody(MaxAPIBody, &validateHandler{deps: d}))
 	mux.Handle("POST /api/check", limitBody(MaxAPIBody, &checkHandler{deps: d}))
@@ -133,6 +135,7 @@ func New(addr string, d Deps) *Server {
 		},
 		ready:  ready,
 		logger: d.Logger,
+		drift:  drift,
 	}
 }
 
@@ -150,7 +153,11 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		s.ready.Store(false)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return s.httpSrv.Shutdown(shutdownCtx)
+		err := s.httpSrv.Shutdown(shutdownCtx)
+		// After the handlers end, so no delivery schedules a check that
+		// stop would miss.
+		s.drift.stop()
+		return err
 	}
 }
 
