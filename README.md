@@ -377,10 +377,39 @@ below and with the events the service handles.
 | `pull_request`  | `opened`, `synchronize`, `reopened`      | Dry-run reconcile + upsert sticky diff/error comment         |
 | `pull_request`  | `closed` (merged only)                   | Reconcile the repository's current default branch            |
 | `issue_comment` | `created` (PRs only)                     | Parse `@repo-settings <verb>` and dispatch the command       |
+| Settings events, below | see below                         | Report drift; never apply                                    |
 
-Every other event is acknowledged and ignored. There is no `repository`
-handler: a repository created, archived, or transferred is picked up by
-the next push or manual run, not by the event itself.
+Every other event is acknowledged and ignored. A repository created,
+archived, or transferred is picked up by the next push or manual run,
+not by the event itself.
+
+#### Settings drift
+
+When someone other than repo-settings changes a setting it manages, the
+service reports it as drift. It dry-runs only the resource the event
+names, against the default branch's settings, 30 seconds after the first
+event, so a burst of edits is checked once. It logs a `settings drift`
+line with the repository, the event, the sender and each changed field
+path, and counts it in `repo_settings_drift_detected_total`. It never
+reverts: correcting drift stays a merge or `@repo-settings apply`.
+
+| Event                    | Action(s)                                              | Resource checked |
+| ------------------------ | ------------------------------------------------------ | ---------------- |
+| `branch_protection_rule` | (any)                                                  | branches         |
+| `repository_ruleset`     | (any)                                                  | rulesets         |
+| `member`                 | (any)                                                  | collaborators    |
+| `team_add`, `team`       | `team`: `added_to_repository`, `removed_from_repository`, `edited` | teams |
+| `deploy_key`             | (any)                                                  | deploy keys      |
+| `custom_property_values` | (any)                                                  | custom properties |
+| `security_and_analysis`  | (none)                                                 | security         |
+| `repository`             | `edited`, `privatized`, `publicized`                   | repository, topics |
+
+Only repo-settings' own changes, sent by `<APP_SLUG>[bot]`, are left out:
+another App's bot, `github-actions[bot]` and people can all drift a
+setting. GitHub sends no event for Actions permissions, repository
+webhooks, autolinks, environments, variables or Pages, and does not
+redeliver a failed delivery on its own, so drift there goes unreported.
+A check still waiting at shutdown is dropped and logged.
 
 ### Where the secrets land
 
@@ -588,6 +617,21 @@ TypeScript parity harness.
 | `pr_check_total`             | counter   | `result`                     |
 | `oidc_validations_total`     | counter   | `issuer`, `result`           |
 | `api_authorizations_total`   | counter   | `kind`, `result`             |
+| `repo_settings_drift_events_total` | counter | `event`, `result`: `checked`, `own_change`, `coalesced`, `unmanaged`, `ignored`, `no_repository`, `policy_blocked`, `failed`, `dropped` |
+| `repo_settings_drift_detected_total` | counter | `resource`, the resource group |
+
+An alert on drift, and one on checks that cannot run:
+
+```yaml
+- alert: RepoSettingsDriftDetected
+  expr: increase(repo_settings_drift_detected_total[15m]) > 0
+  labels: {severity: warning}
+  annotations:
+    summary: "A {{ $labels.resource }} setting was changed outside repo-settings; the log line `settings drift` names the repository and the sender."
+- alert: RepoSettingsDriftChecksFailing
+  expr: increase(repo_settings_drift_events_total{result="failed"}[30m]) > 0
+  labels: {severity: warning}
+```
 
 ## Differences from the TS service
 

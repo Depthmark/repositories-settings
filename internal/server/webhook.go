@@ -22,7 +22,8 @@ import (
 var errWebhookUnconfigured = errors.New("webhook verification is not configured")
 
 type webhookHandler struct {
-	deps Deps
+	deps  Deps
+	drift *driftWatch
 }
 
 // genericPayload is the union of fields we read from the various event
@@ -60,6 +61,12 @@ type genericPayload struct {
 		} `json:"user"`
 	} `json:"comment"`
 	Ref string `json:"ref"`
+	// Sender is whoever caused the event; drift leaves out only
+	// repo-settings' own changes.
+	Sender struct {
+		Login string `json:"login"`
+		Type  string `json:"type"`
+	} `json:"sender"`
 }
 
 // newWebhookHandler serves /webhook through go-ghkit's webhook.Handler,
@@ -67,8 +74,8 @@ type genericPayload struct {
 // before deliver sees a byte, answers ping itself, and hands every refusal
 // to refuse (go/standards/github.md, github/4). Without a verifier every
 // delivery is refused.
-func newWebhookHandler(d Deps) http.Handler {
-	h := &webhookHandler{deps: d}
+func newWebhookHandler(d Deps, drift *driftWatch) http.Handler {
+	h := &webhookHandler{deps: d, drift: drift}
 	if d.WebhookVerifier != nil {
 		// NewHandler refuses only a nil argument, and none is nil here;
 		// should that change, the fallback below still fails closed.
@@ -93,6 +100,14 @@ func (h *webhookHandler) deliver(w http.ResponseWriter, r *http.Request, d webho
 	metrics.WebhookEventsTotal.WithLabelValues(d.Event, p.Action).Inc()
 
 	repo := config.Repo{Owner: p.Repository.Owner.Login, Name: p.Repository.Name}
+	// A settings change is reported as drift, never applied (task 0026).
+	// It comes first because a team event may name no repository, and the
+	// drift series counts that too.
+	if _, ok := driftResources[d.Event]; ok {
+		result := h.drift.observe(d.Event, p.Action, p.Sender.Login, repo)
+		writeJSON(w, http.StatusOK, map[string]any{"received": true, "drift": result})
+		return
+	}
 	if repo.Owner == "" || repo.Name == "" {
 		writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "no repo"})
 		return

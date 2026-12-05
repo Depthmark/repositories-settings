@@ -11,7 +11,16 @@
   "default_events": [
     "push",
     "pull_request",
-    "issue_comment"
+    "issue_comment",
+    "branch_protection_rule",
+    "repository_ruleset",
+    "member",
+    "team_add",
+    "team",
+    "deploy_key",
+    "custom_property_values",
+    "security_and_analysis",
+    "repository"
   ],
   "default_permissions": {
     "administration": "write",
