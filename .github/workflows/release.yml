@@ -39,3 +39,4 @@ jobs:
       packages: write       # Push the container image to the registry
       id-token: write       # Keyless signing identity for the published image
       attestations: write   # Record the build provenance attestation
+      artifact-metadata: write # Record the published OCI artifact
