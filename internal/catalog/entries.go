@@ -72,6 +72,7 @@ const (
 	HelpRepositoryUnverifiable
 	HelpSettingsInvalid
 	HelpInternalError
+	HelpMetricsUnauthenticated
 
 	// keyCount follows the last key, so a test can visit every one.
 	keyCount
@@ -267,6 +268,10 @@ var entries = map[Key]map[Language]string{
 	HelpSettingsInvalid: {
 		English: "The repository's `.github/settings/` files do not load. Send them to `POST /api/validate` to see each issue by file.",
 		French:  "Les fichiers `.github/settings/` du dépôt ne se chargent pas. Envoyez-les à `POST /api/validate` pour voir chaque problème par fichier.",
+	},
+	HelpMetricsUnauthenticated: {
+		English: "This endpoint needs the operator's `METRICS_AUTH_TOKEN` as a Bearer token in the `Authorization` header. Scrape it with the same token the operator configured.",
+		French:  "Cet appel exige le `METRICS_AUTH_TOKEN` de l'opérateur comme jeton Bearer dans l'en-tête `Authorization`. Collectez-le avec le même jeton que l'opérateur a configuré.",
 	},
 	HelpInternalError: {
 		English: "The server could not finish this request. Retry, and give the operator the `trace_id` if it fails again.",

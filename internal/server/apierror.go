@@ -27,6 +27,7 @@ var (
 	errRepositoryUnverifiable = apiError{http.StatusBadGateway, "repository_unverifiable", catalog.HelpRepositoryUnverifiable}
 	errSettingsInvalid        = apiError{http.StatusInternalServerError, "settings_invalid", catalog.HelpSettingsInvalid}
 	errInternal               = apiError{http.StatusInternalServerError, "internal_error", catalog.HelpInternalError}
+	errMetricsUnauthenticated = apiError{http.StatusUnauthorized, "metrics_unauthenticated", catalog.HelpMetricsUnauthenticated}
 )
 
 // apiErrorResponse is the body of every /api error. Help holds one text per

@@ -157,6 +157,7 @@ environments.
 | `APP_SLUG`             | `repo-settings`          | The bot's @-name; used to recognise PR-comment commands    |
 | `ORG_ADMIN_REPO`       | (none)                   | Org admin repository. `owner/name` pins one; a bare `name` resolves inside each target's own owner. Unset means no org defaults and no policy enforcement. See [Org layering and policy](#org-layering-and-policy). |
 | `DISABLED_RESOURCES`   | (none)                   | CSV of resource keys the deployment refuses to manage (see [Disabling resources](#disabling-resources)) |
+| `METRICS_AUTH_TOKEN`   | (none)                   | Bearer token `GET /metrics` requires. Unset leaves `/metrics` open and logs a warning at start. Give Prometheus the same token: see [Metrics](#metrics). |
 | `DEFAULT_LANGUAGE`     | `en`                     | `en` or `fr`: the language of every PR comment and `/api/check` summary, and of `/api` error help when the request's `Accept-Language` picks no supported language. Any other value stops the service at start. See [Errors and languages](#errors-and-languages). |
 | `OIDC_ISSUERS`         | `https://token.actions.githubusercontent.com` | CSV of trusted OIDC issuers. Must be `https`. |
 | `OIDC_TRUSTED_JWKS_HOSTS` | (none)                | Whitespace-separated `issuer=host[,host]` exceptions; commas separate hosts within one entry. The default pins JWKS to the issuer host. |
@@ -243,7 +244,7 @@ retried by the next caller. There is no `/api/invalidate-cache` endpoint.
 | `POST /api/validate`  | none                                | Validate YAML files (`{files: [{name, content}]}`). `200` when valid, `422` when not. |
 | `GET /healthz`        | none                                | Liveness                                      |
 | `GET /readyz`         | none                                | Readiness (returns 503 during shutdown)       |
-| `GET /metrics`        | none                                | Prometheus metrics                            |
+| `GET /metrics`        | Bearer `METRICS_AUTH_TOKEN` when set, none otherwise | Prometheus metrics                            |
 
 `/webhook` handles three events. A `push` reconciles only when the
 pushed ref is the repository's own default branch, as reported by
@@ -289,6 +290,7 @@ header or an unsupported language gives `DEFAULT_LANGUAGE`. Responses set
 | `repository_unverifiable` | 502    | GitHub did not confirm the repository for an OIDC apply |
 | `settings_invalid`        | 500    | The repository's `.github/settings/` files do not load; `POST /api/validate` lists each issue |
 | `internal_error`          | 500    | Anything else; give the operator the `trace_id` |
+| `metrics_unauthenticated` | 401    | `GET /metrics` without the `METRICS_AUTH_TOKEN` Bearer token; the response also carries `WWW-Authenticate: Bearer realm="metrics"` |
 
 All reconciles, including dry runs, serialize per repository through
 `Reconciler.Reconcile`. The lock is shared by callers using the same
@@ -564,6 +566,24 @@ make docker        # build container image locally
 ```
 
 ## Metrics
+
+`/metrics` shares `ADDR` with `/webhook` and `/api`, so any pod that
+reaches the service can scrape it. Set `METRICS_AUTH_TOKEN` and the
+endpoint answers only a scrape that sends it as a Bearer token, as
+github-sts does; Prometheus reads the token from a file:
+
+```yaml
+scrape_configs:
+  - job_name: repo-settings
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/repo-settings/metrics-auth-token
+    static_configs:
+      - targets: ["repo-settings.repo-settings.svc:8080"]
+```
+
+`/healthz` and `/readyz` stay open: they answer only `{"status":"ok"}` or
+`{"status":"draining"}`, and the chart's Ingress does not route them.
 
 The service exports the following metrics. Validate existing dashboards
 against these names and labels; this remediation did not run a

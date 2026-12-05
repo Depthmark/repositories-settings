@@ -74,6 +74,11 @@ type Deps struct {
 	// to recognise mentions in PR comments. Falls back to "repo-settings".
 	AppSlug string
 
+	// MetricsToken is the operator's METRICS_AUTH_TOKEN. When set, /metrics
+	// answers only a request that sends it as a Bearer token; empty leaves
+	// /metrics open, as github-sts does.
+	MetricsToken string
+
 	// Language is the operator's DEFAULT_LANGUAGE: every PR comment and
 	// /api/check summary is written in it, and an /api error uses it when
 	// Accept-Language picks no language the catalog carries (ADR 0003).
@@ -101,7 +106,7 @@ func New(addr string, d Deps) *Server {
 	mux.HandleFunc("GET /healthz", healthHandler())
 	mux.HandleFunc("GET /readyz", readyHandler(ready))
 	if d.Registry != nil {
-		mux.Handle("GET /metrics", metrics.Handler(d.Registry))
+		mux.Handle("GET /metrics", requireMetricsToken(d, metrics.Handler(d.Registry)))
 	}
 
 	// No limitBody here: the verifier caps the body itself, so a larger one
