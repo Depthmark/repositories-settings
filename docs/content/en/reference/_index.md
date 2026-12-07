@@ -2,7 +2,7 @@
 title: Reference
 description: "The complete contracts of repositories-settings: settings files, environment variables, HTTP API, PR commands, App permissions and metrics."
 translationKey: reference
-weight: 4
+weight: 5
 ---
 
 {{< cards >}}

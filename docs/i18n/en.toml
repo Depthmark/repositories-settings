@@ -3,6 +3,8 @@
 other = "Get Started"
 [sectionConcepts]
 other = "Concepts"
+[sectionIntegrations]
+other = "Integrations"
 [sectionOperations]
 other = "Operations"
 [sectionReference]

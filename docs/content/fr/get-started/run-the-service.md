@@ -47,6 +47,9 @@ service derrière votre ingress ou, pour un essai, derrière un tunnel vers
 `localhost:8080`. Une livraison qui ne porte pas un `X-Hub-Signature-256`
 valide pour `WEBHOOK_SECRET` est refusée.
 
+Sur Kubernetes, le [chart Helm](../../integrations/helm-chart/networking/#publish-the-webhook)
+publie `/webhook` avec un Ingress ou une HTTPRoute.
+
 La page de paramètres **Advanced** de l'App liste chaque livraison et la
 réponse du service : c'est le moyen le plus rapide de vérifier que les deux
 se parlent.

@@ -2,7 +2,7 @@
 title: Référence
 description: "Les contrats complets de repositories-settings : fichiers de paramètres, variables d'environnement, API HTTP, commandes de PR, permissions de l'App et métriques."
 translationKey: reference
-weight: 4
+weight: 5
 ---
 
 {{< cards >}}

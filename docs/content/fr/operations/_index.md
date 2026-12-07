@@ -2,7 +2,7 @@
 title: Exploitation
 description: "Faire fonctionner repositories-settings dans un déploiement : désactiver des ressources, superviser, et migrer depuis le service TypeScript."
 translationKey: operations
-weight: 3
+weight: 4
 ---
 
 {{< cards >}}
