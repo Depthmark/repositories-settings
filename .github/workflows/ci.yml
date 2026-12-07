@@ -29,7 +29,10 @@ permissions: {}
 jobs:
   ci-go:
     uses: Depthmark/reusable-workflows/.github/workflows/ci-go.yml@49768b9558ef68ebd60fceb26a8869cf4245a8b5 # v1.3.0
-    with:
-      docker-build: true
+    permissions:
+      contents: read
+
+  ci-docker:
+    uses: Depthmark/reusable-workflows/.github/workflows/ci-docker.yml@49768b9558ef68ebd60fceb26a8869cf4245a8b5 # v1.3.0
     permissions:
       contents: read
