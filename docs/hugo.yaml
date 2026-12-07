@@ -13,6 +13,29 @@ disablePathToLower: true
 module:
   imports:
     - path: github.com/imfing/hextra
+    # The Helm chart's pages, imported rather than copied. The chart repository
+    # declares a Hugo module at its root, and this site mounts its docs/content
+    # trees under Integrations; see documentation-contract.md.
+    #
+    # The chart's release tags carry the component name (repo-settings-vX.Y.Z),
+    # which Go does not read as a module version, so docs/go.mod pins a commit
+    # of the chart's main branch. Never a branch.
+    #
+    # This site sets a per-language contentDir, so each mount selects its
+    # language with sites.matrix.languages, which needs Hugo 0.153 or newer:
+    # the floor in .hugo-version. A content/en/... target would mount nothing.
+    - path: github.com/Depthmark/repositories-settings-helm
+      mounts:
+        - source: docs/content/en
+          target: content/integrations/helm-chart
+          sites:
+            matrix:
+              languages: [en]
+        - source: docs/content/fr
+          target: content/integrations/helm-chart
+          sites:
+            matrix:
+              languages: [fr]
 
 menu:
   main:
@@ -24,27 +47,31 @@ menu:
       name: Concepts
       pageRef: /concepts
       weight: 2
+    - identifier: sectionIntegrations
+      name: Integrations
+      pageRef: /integrations
+      weight: 3
     - identifier: sectionOperations
       name: Operations
       pageRef: /operations
-      weight: 3
+      weight: 4
     - identifier: sectionReference
       name: Reference
       pageRef: /reference
-      weight: 4
+      weight: 5
     # Hextra renders the navbar search box only for a menu entry of type
     # "search"; without it the index is built but unreachable on wide screens.
     - identifier: search
       name: Search
-      weight: 5
+      weight: 6
       params:
         type: search
     - identifier: theme-toggle
-      weight: 6
+      weight: 7
       params:
         type: theme-toggle
     - identifier: language-switch
-      weight: 7
+      weight: 8
       params:
         type: language-switch
 

@@ -1,5 +1,6 @@
 .PHONY: build test test-race coverage lint vet fmt fmt-check vuln-check docker docker-load ci clean \
-        docs-serve docs-build docs-check docs-links docs-style docs-translations docs-hugo-version
+        docs-serve docs-build docs-check docs-links docs-style docs-translations docs-hugo-version \
+        docs-satellites
 
 # ─── Build ───────────────────────────────────────────────────────────────────
 
@@ -60,6 +61,52 @@ HUGO_SOURCE ?= docs
 HUGO_VERSION := $(shell cat docs/.hugo-version 2>/dev/null)
 DOCS_BASE_URL ?= https://depthmark.github.io/repositories-settings/
 
+# The Helm chart's pages are imported from Depthmark/repositories-settings-helm
+# as a Hugo module, pinned in docs/go.mod, and mounted under
+# /integrations/helm-chart/. To build against a local checkout of the chart,
+# before its change merges or to test unmerged edits, point HELM_DOCS at that
+# repository's ROOT, not its docs/ directory:
+#
+#   make docs-check HELM_DOCS=../repositories-settings-helm
+#
+# Never commit a branch import to docs/go.mod; see docs/documentation-contract.md.
+HELM_DOCS ?=
+HELM_MODULE := github.com/Depthmark/repositories-settings-helm
+
+ifneq ($(strip $(HELM_DOCS)),)
+HUGO_REPLACE := HUGO_MODULE_REPLACEMENTS="$(HELM_MODULE) -> $(abspath $(HELM_DOCS))"
+else
+HUGO_REPLACE :=
+endif
+
+# Hugo resolves the chart module through docs/go.mod. Without a pin there and
+# without HELM_DOCS, Hugo fails with a raw "go get" error that does not say
+# what to do, so say it here. A HELM_DOCS that is not the chart's root would
+# mount nothing, silently, so check that too.
+docs-satellites:
+	@if [ -n "$(HELM_DOCS)" ]; then \
+	  if ! grep -q "^module $(HELM_MODULE)$$" "$(HELM_DOCS)/go.mod" 2>/dev/null; then \
+	    echo "error: HELM_DOCS=$(HELM_DOCS) is not a checkout of $(HELM_MODULE)."; \
+	    echo ""; \
+	    echo "  Point it at the repository ROOT, whose go.mod declares the module,"; \
+	    echo "  not at its docs/ directory."; \
+	    exit 1; \
+	  fi; \
+	elif ! grep -q "$(HELM_MODULE) " docs/go.mod; then \
+	  echo "error: docs/hugo.yaml imports $(HELM_MODULE) but docs/go.mod has no pin for it."; \
+	  echo ""; \
+	  echo "  Build against a local checkout of the chart:"; \
+	  echo ""; \
+	  echo "    make $(or $(MAKECMDGOALS),docs-build) HELM_DOCS=../repositories-settings-helm"; \
+	  echo ""; \
+	  echo "  Or pin a commit of its main branch and commit go.mod and go.sum:"; \
+	  echo ""; \
+	  echo "    cd docs && hugo mod get $(HELM_MODULE)@<commit>"; \
+	  echo ""; \
+	  echo "  Never import a branch. See docs/documentation-contract.md."; \
+	  exit 1; \
+	fi
+
 docs-hugo-version:
 	@local="$$($(HUGO) version | sed -n 's/^hugo v\([0-9.]*\).*/\1/p')"; \
 	if [ -n "$(HUGO_VERSION)" ] && [ "$$local" != "$(HUGO_VERSION)" ]; then \
@@ -67,12 +114,12 @@ docs-hugo-version:
 	fi
 
 # Serve the documentation site locally
-docs-serve: docs-hugo-version
-	$(HUGO) server --source $(HUGO_SOURCE) --buildDrafts
+docs-serve: docs-hugo-version docs-satellites
+	$(HUGO_REPLACE) $(HUGO) server --source $(HUGO_SOURCE) --buildDrafts
 
 # Build the documentation site for production
-docs-build: docs-hugo-version
-	$(HUGO) --source $(HUGO_SOURCE) --gc --minify --panicOnWarning \
+docs-build: docs-hugo-version docs-satellites
+	$(HUGO_REPLACE) $(HUGO) --source $(HUGO_SOURCE) --gc --minify --panicOnWarning \
 		--baseURL $(DOCS_BASE_URL)
 
 # Every gate the docs-check workflow runs, in the same order. Each one exits

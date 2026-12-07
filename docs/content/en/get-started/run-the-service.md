@@ -45,6 +45,9 @@ ingress, or, for a trial, behind a tunnel to `localhost:8080`. A delivery
 that does not carry a valid `X-Hub-Signature-256` for `WEBHOOK_SECRET` is
 refused.
 
+On Kubernetes, the [Helm chart](../../integrations/helm-chart/networking/#publish-the-webhook)
+publishes `/webhook` with an Ingress or an HTTPRoute.
+
 The App's **Advanced** settings page lists each delivery and the answer the
 service gave, which is the quickest way to see that the two can talk.
 

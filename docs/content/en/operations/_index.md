@@ -2,7 +2,7 @@
 title: Operations
 description: "Running repositories-settings in a deployment: turning resources off, monitoring, and migrating from the TypeScript service."
 translationKey: operations
-weight: 3
+weight: 4
 ---
 
 {{< cards >}}

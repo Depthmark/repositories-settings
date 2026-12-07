@@ -3,6 +3,8 @@
 other = "Démarrage"
 [sectionConcepts]
 other = "Concepts"
+[sectionIntegrations]
+other = "Intégrations"
 [sectionOperations]
 other = "Exploitation"
 [sectionReference]
