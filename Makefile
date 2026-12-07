@@ -1,4 +1,5 @@
-.PHONY: build test test-race coverage lint vet fmt fmt-check vuln-check docker docker-load ci clean
+.PHONY: build test test-race coverage lint vet fmt fmt-check vuln-check docker docker-load ci clean \
+        docs-serve docs-build docs-check docs-links docs-style docs-translations docs-hugo-version
 
 # ─── Build ───────────────────────────────────────────────────────────────────
 
@@ -49,6 +50,49 @@ docker-load:
 # ─── CI (local) ──────────────────────────────────────────────────────────────
 
 ci: vet fmt-check lint test-race build
+
+# ─── Documentation ───────────────────────────────────────────────────────────
+
+HUGO ?= hugo
+HUGO_SOURCE ?= docs
+# Pinned in docs/.hugo-version and read by the docs workflows, so a local build
+# warns when it runs another version than CI.
+HUGO_VERSION := $(shell cat docs/.hugo-version 2>/dev/null)
+DOCS_BASE_URL ?= https://depthmark.github.io/repositories-settings/
+
+docs-hugo-version:
+	@local="$$($(HUGO) version | sed -n 's/^hugo v\([0-9.]*\).*/\1/p')"; \
+	if [ -n "$(HUGO_VERSION)" ] && [ "$$local" != "$(HUGO_VERSION)" ]; then \
+	  echo "warning: local Hugo $$local, CI builds with $(HUGO_VERSION) (docs/.hugo-version)"; \
+	fi
+
+# Serve the documentation site locally
+docs-serve: docs-hugo-version
+	$(HUGO) server --source $(HUGO_SOURCE) --buildDrafts
+
+# Build the documentation site for production
+docs-build: docs-hugo-version
+	$(HUGO) --source $(HUGO_SOURCE) --gc --minify --panicOnWarning \
+		--baseURL $(DOCS_BASE_URL)
+
+# Every gate the docs-check workflow runs, in the same order. Each one exits
+# non-zero on failure: this target is the contract, not a report.
+docs-check: docs-build
+	python3 docs/scripts/check-translations.py
+	python3 docs/scripts/check-links.py --base docs/public --base-path /repositories-settings
+	python3 docs/scripts/check-style.py
+
+# Check that every English page has a French counterpart of similar length
+docs-translations:
+	python3 docs/scripts/check-translations.py
+
+# Validate links and anchors in the generated site
+docs-links: docs-build
+	python3 docs/scripts/check-links.py --base docs/public --base-path /repositories-settings
+
+# Check the mechanical writing rules listed in docs/README.md
+docs-style:
+	python3 docs/scripts/check-style.py
 
 # ─── Act (local GitHub Actions) ──────────────────────────────────────────────
 

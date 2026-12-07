@@ -1,0 +1,9 @@
+# Libellés de section
+[sectionGetStarted]
+other = "Démarrage"
+[sectionConcepts]
+other = "Concepts"
+[sectionOperations]
+other = "Exploitation"
+[sectionReference]
+other = "Référence"

@@ -238,8 +238,8 @@ var entries = map[Key]map[Language]string{
 	},
 
 	HelpBodyMalformed: {
-		English: "The request body is not a JSON object this endpoint accepts, or it is larger than 1 MiB. Send the fields the README lists for this endpoint.",
-		French:  "Le corps de la requête n'est pas un objet JSON que cet appel accepte, ou il dépasse 1 Mio. Envoyez les champs que le README indique pour cet appel.",
+		English: "The request body is not a JSON object this endpoint accepts, or it is larger than 1 MiB. Send the fields the API reference lists for this endpoint: https://depthmark.github.io/repositories-settings/reference/api/#endpoints",
+		French:  "Le corps de la requête n'est pas un objet JSON que cet appel accepte, ou il dépasse 1 Mio. Envoyez les champs que la référence de l'API indique pour cet appel : https://depthmark.github.io/repositories-settings/fr/reference/api/#endpoints",
 	},
 	HelpRepositoryRequired: {
 		English: "The request names no repository. Set both `owner` and `repo` in the JSON body.",
