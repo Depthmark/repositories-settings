@@ -15,12 +15,15 @@ import (
 	"github.com/google/go-github/v76/github"
 )
 
-// The App manifest a consumer registers from, and the README that
-// explains each of its permissions, relative to this package.
-const (
-	manifestPath = "../../deploy/github-app/manifest.json"
-	readmePath   = "../../README.md"
-)
+// The App manifest a consumer registers from, relative to this package.
+const manifestPath = "../../deploy/github-app/manifest.json"
+
+// The documentation pages that explain each of the manifest's permissions,
+// one per language of the site, relative to this package.
+var permissionPages = []string{
+	"../../docs/content/en/reference/github-app.md",
+	"../../docs/content/fr/reference/github-app.md",
+}
 
 // appManifest is the subset of GitHub's App manifest the file uses. It is
 // decoded strictly, so a misspelt field fails instead of being dropped by
@@ -93,24 +96,26 @@ func TestManifest_PermissionsAreGitHubPermissions(t *testing.T) {
 	}
 }
 
-// readmePermission matches a row of the README's "Why each permission is
+// documentedPermission matches a row of the "Why each permission is
 // required" table, such as "| `contents: read` | repo | ...".
-var readmePermission = regexp.MustCompile("(?m)^\\| `([a-z_]+): ([a-z]+)` +\\|")
+var documentedPermission = regexp.MustCompile("(?m)^\\| `([a-z_]+): ([a-z]+)` +\\|")
 
-// The README explains each permission the manifest asks for, at the same
-// level, and no other.
-func TestManifest_PermissionsMatchTheREADME(t *testing.T) {
-	raw, err := os.ReadFile(readmePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	documented := map[string]string{}
-	for _, row := range readmePermission.FindAllStringSubmatch(string(raw), -1) {
-		documented[row[1]] = row[2]
-	}
+// Each language's GitHub App page explains each permission the manifest
+// asks for, at the same level, and no other.
+func TestManifest_PermissionsMatchTheDocs(t *testing.T) {
 	asked := readManifest(t).DefaultPermissions
-	if !maps.Equal(asked, documented) {
-		t.Fatalf("the manifest asks for %v\nthe README explains %v", asked, documented)
+	for _, page := range permissionPages {
+		raw, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		documented := map[string]string{}
+		for _, row := range documentedPermission.FindAllStringSubmatch(string(raw), -1) {
+			documented[row[1]] = row[2]
+		}
+		if !maps.Equal(asked, documented) {
+			t.Errorf("the manifest asks for %v\n%s explains %v", asked, page, documented)
+		}
 	}
 }
 

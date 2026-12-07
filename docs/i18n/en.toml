@@ -1,0 +1,9 @@
+# Section labels
+[sectionGetStarted]
+other = "Get Started"
+[sectionConcepts]
+other = "Concepts"
+[sectionOperations]
+other = "Operations"
+[sectionReference]
+other = "Reference"

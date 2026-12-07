@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 8 112 124" fill="none" role="img" aria-labelledby="title">
+  <title id="title">repositories-settings</title>
+  <defs>
+    <linearGradient id="core" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#58a6ff"/>
+      <stop offset="100%" stop-color="#1f6feb"/>
+    </linearGradient>
+  </defs>
+  <path d="M60 10 L112 29 L112 68 C112 98 86 121 60 131 C34 121 8 98 8 68 L8 29 Z" fill="url(#core)"/>
+  <line x1="32" y1="56" x2="88" y2="56" stroke="white" stroke-width="10" stroke-linecap="round" opacity="0.5"/>
+  <line x1="32" y1="56" x2="46" y2="56" stroke="white" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="48" cy="56" r="13" fill="white"/>
+  <line x1="32" y1="88" x2="88" y2="88" stroke="white" stroke-width="10" stroke-linecap="round" opacity="0.5"/>
+  <line x1="32" y1="88" x2="72" y2="88" stroke="white" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="72" cy="88" r="13" fill="white"/>
+</svg>
