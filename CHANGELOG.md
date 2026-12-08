@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.0.2](https://github.com/Depthmark/repositories-settings/compare/v0.0.1...v0.0.2) (2026-12-08)
+
+
+### Features
+
+* report settings drift from GitHub events without reverting it ([#24](https://github.com/Depthmark/repositories-settings/issues/24)) ([e866aa1](https://github.com/Depthmark/repositories-settings/commit/e866aa14a4e3eea63b6d46abf4528898b41d1010))
+* report settings drift from GitHub events without reverting it ([#25](https://github.com/Depthmark/repositories-settings/issues/25)) ([ee06975](https://github.com/Depthmark/repositories-settings/commit/ee06975e1713631f4e84abafe5333617be4b620b))
+* require a bearer token on /metrics when METRICS_AUTH_TOKEN is set ([#21](https://github.com/Depthmark/repositories-settings/issues/21)) ([47e13c5](https://github.com/Depthmark/repositories-settings/commit/47e13c5d965e8cb9422a0a3bc0246097c3607e62))
+* write the PR comment and /api errors from an English and French catalog. ([#18](https://github.com/Depthmark/repositories-settings/issues/18)) ([b114af8](https://github.com/Depthmark/repositories-settings/commit/b114af8434c3cb68f670b3c2e3c5cc17278845d3))
+
+
+### Bug Fixes
+
+* remove release-as ([#22](https://github.com/Depthmark/repositories-settings/issues/22)) ([5d548b5](https://github.com/Depthmark/repositories-settings/commit/5d548b5bc79af7a2c66d9c393ac827ae822ee546))
+
 ## 0.0.1 (2026-12-04)
 
 
