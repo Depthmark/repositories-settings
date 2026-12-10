@@ -11,7 +11,6 @@ import (
 
 	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/config"
-	"github.com/Depthmark/repositories-settings/internal/ghclient"
 	"github.com/Depthmark/repositories-settings/internal/metrics"
 	"github.com/Depthmark/repositories-settings/internal/reconciler"
 	"github.com/depthmark/go-ghkit/webhook"
@@ -217,54 +216,7 @@ func (h *webhookHandler) handleIssueComment(w http.ResponseWriter, ctx context.C
 			return
 		}
 		h.runDryRunAndComment(w, ctx, repo, p.Issue.Number, sha)
-	case CmdApply:
-		if !h.authorizeApply(w, ctx, repo, p.Issue.Number, p.Comment.User.Login) {
-			return
-		}
-		// apply applies the default branch, never the PR head: applying
-		// unmerged settings would bypass review.
-		res, err := h.deps.Settings(ctx, repo, "")
-		if err != nil {
-			h.commentError(ctx, repo, p.Issue.Number, catalog.LoadingConfigFailed, err)
-			h.fail(w, ctx, err)
-			return
-		}
-		rep, err := reconcile(ctx, h.deps, repo, res, config.TriggerManual, false)
-		if err != nil {
-			h.commentError(ctx, repo, p.Issue.Number, catalog.ReconcileFailed, err)
-			h.fail(w, ctx, err)
-			return
-		}
-		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, p.Issue.Number, formatApplyReport(rep, h.deps.Language))
-		writeJSON(w, http.StatusOK, rep)
 	}
-}
-
-// authorizeApply asks GitHub for the commenter's permission on the
-// repository and refuses apply below write. The payload's
-// author_association is not enough: MEMBER and COLLABORATOR include
-// read-only users. A failed lookup refuses too, so an outage never
-// widens who can apply. It writes the response when it refuses.
-func (h *webhookHandler) authorizeApply(w http.ResponseWriter, ctx context.Context, repo config.Repo, prNumber int, login string) bool {
-	perm, err := h.deps.Client.CollaboratorPermission(ctx, repo, login)
-	if err != nil {
-		h.deps.Logger.Warn("apply refused: permission lookup failed",
-			"repo", repo.String(), "pr", prNumber, "user", login,
-			"status", ghclient.StatusCode(err), "err", err)
-		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, formatPermissionUnchecked(login, h.deps.Language))
-		h.fail(w, ctx, err)
-		return false
-	}
-	if !CanApply(perm) {
-		role := perm.RoleName
-		if role == "" {
-			role = perm.Permission
-		}
-		_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, formatPermissionTooLow(login, role, h.deps.Language))
-		writeJSON(w, http.StatusOK, map[string]any{"received": true, "rejected": "insufficient permission", "permission": role})
-		return false
-	}
-	return true
 }
 
 // runDryRunAndComment loads settings at headSHA, runs a dry-run, and
@@ -315,52 +267,11 @@ func (h *webhookHandler) commentError(ctx context.Context, repo config.Repo, prN
 
 // formatDryRunComment is the body of the sticky comment we post on
 // PR opens / synchronize. The formatter owns the entire body —
-// including the verdict line and the apply hint — so the bot's
+// including the verdict line and the merge hint — so the bot's
 // sticky comment and the workflow's /api/check `summary` are
 // byte-identical. No wrapper here.
 func formatDryRunComment(rep *reconciler.Report, lang catalog.Language) string {
 	return reconciler.FormatReportMarkdown(rep, lang)
-}
-
-// formatPermissionUnchecked is the body posted when GitHub could not
-// say what permission the commenter holds, so apply was refused.
-func formatPermissionUnchecked(login string, lang catalog.Language) string {
-	return ":lock: " + lang.Text(catalog.PermissionUnchecked, login)
-}
-
-// formatPermissionTooLow is the body posted when the commenter's role
-// is below write, so apply was refused.
-func formatPermissionTooLow(login, role string, lang catalog.Language) string {
-	return ":lock: " + lang.Text(catalog.PermissionTooLow, login, role)
-}
-
-// formatApplyReport is the body posted after a successful apply.
-func formatApplyReport(rep *reconciler.Report, lang catalog.Language) string {
-	var b strings.Builder
-	b.WriteString("## " + lang.Text(catalog.ApplyTitle) + "\n\n")
-	if len(rep.Applied) == 0 {
-		b.WriteString(lang.Text(catalog.ApplyNothing) + "\n")
-		return b.String()
-	}
-	ok, fail := 0, 0
-	for _, r := range rep.Applied {
-		if r.Success {
-			ok++
-		} else {
-			fail++
-		}
-	}
-	fmt.Fprintf(&b, "- :white_check_mark: %s\n", lang.Text(catalog.ApplySucceeded, ok))
-	if fail > 0 {
-		fmt.Fprintf(&b, "- :x: %s\n\n", lang.Text(catalog.ApplyFailed, fail))
-		for _, r := range rep.Applied {
-			if r.Success {
-				continue
-			}
-			fmt.Fprintf(&b, "  - `%s`: %s\n", r.Resource, r.Error)
-		}
-	}
-	return b.String()
 }
 
 // formatConfigErrors renders a friendly view of validation errors so

@@ -15,8 +15,8 @@ partir de ses webhooks :
    les changements prévus, ou les erreurs de validation, dans un commentaire
    épinglé.
 3. Fusionnez-la. La poussée vers la branche par défaut applique la
-   configuration. Utilisez les [commandes de PR](../../reference/pr-commands/)
-   pour rafraîchir le diff ou réappliquer sans nouveau commit.
+   configuration. Avant la fusion, utilisez les
+   [commandes de PR](../../reference/pr-commands/) pour rafraîchir le diff.
 
 ## Une première demande de tirage {#a-first-pull-request}
 

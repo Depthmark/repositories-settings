@@ -22,7 +22,7 @@ import (
 //  3. Org policy violations — what the org refused, and why
 //  4. Errors / Not allowed — open by default (action required)
 //  5. What's changing — the per-resource diff
-//  6. Apply hint — one-liner pointing at the bot's PR commands
+//  6. Merge hint — one-liner saying a merge applies the changes
 //
 // Every section is wrapped in <details> so a reviewer can collapse
 // any of them; the warning and error sections default to open since
@@ -88,11 +88,12 @@ func FormatReportMarkdown(rep *Report, lang catalog.Language) string {
 		b.WriteString("\n</details>\n\n")
 	}
 
-	// 6. Apply hint — only meaningful when there's something to apply
+	// 6. Merge hint — only meaningful when there's something to apply
 	// and nothing's blocking. Errors take priority; in that state the
-	// hint would be misleading ("apply now" → would re-fail).
+	// hint would be misleading (the merge would re-fail). No comment
+	// applies settings, so the hint points at the merge (ADR 0005).
 	if rep.DryRun && totalChanges > 0 && len(blocked) == 0 && !rep.Blocked {
-		b.WriteString("> " + lang.Text(catalog.ApplyHint) + "\n")
+		b.WriteString("> " + lang.Text(catalog.MergeHint) + "\n")
 	}
 
 	return b.String()

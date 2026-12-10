@@ -72,4 +72,4 @@ These do not block the apply today.
 
 </details>
 
-> Comment `apply` to apply now, `recheck` to refresh.
+> Merge this pull request to apply these changes, or comment `recheck` to refresh.

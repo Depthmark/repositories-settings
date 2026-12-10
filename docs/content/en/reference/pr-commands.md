@@ -1,6 +1,6 @@
 ---
 title: PR commands
-description: "The @repo-settings commands a contributor types on a pull request, who may run them, and how the sticky comment is kept."
+description: "The @repo-settings commands a contributor types on a pull request, why none of them applies settings, and how the sticky comment is kept."
 translationKey: reference-pr-commands
 weight: 4
 ---
@@ -13,14 +13,17 @@ of a comment line, optionally followed by a verb:
 | ----------------------------- | ------------------------------------------------------------------- |
 | `@repo-settings recheck`      | Dry-run the pull request's head and refresh the sticky diff comment. |
 | `@repo-settings diff`         | Alias of `recheck`.                                                 |
-| `@repo-settings apply`        | Apply the default branch's configuration now, not the pull request's: unmerged settings never skip review. The service asks GitHub for the commenter's permission on the repository; `write`, `maintain` and `admin` apply, while `read`, `triage` and a failed lookup are refused. |
-| `@repo-settings help`         | Post the command list. Also fires when a known slug appears on a line with no verb. |
+| `@repo-settings help`         | Post the command list. Also fires when a known slug appears on a line with no verb, or with an unknown one. |
 | `/repo-settings <verb>`       | Slash variant: same set of verbs.                                   |
 
 Comment lines that *don't* start with the trigger are ignored, so prose
-like "thanks @repo-settings, looks good" or `> @repo-settings apply`
+like "thanks @repo-settings, looks good" or `> @repo-settings recheck`
 (quoted reply) won't fire commands. The slug is `APP_SLUG`, `repo-settings`
 unless the deployment sets another.
+
+No command applies settings: they apply from the default branch, when a
+pull request merges into it. The `apply` command no longer exists, and
+gets the help reply.
 
 ## The sticky comment {#the-sticky-comment}
 

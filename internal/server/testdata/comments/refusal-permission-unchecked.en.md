@@ -1,1 +1,0 @@
-:lock: `apply` refused: the permission of @octocat on this repository could not be checked.

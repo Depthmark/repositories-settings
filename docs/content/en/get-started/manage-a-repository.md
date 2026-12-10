@@ -14,8 +14,8 @@ from its webhooks:
    App dry-runs the pull request head and posts the planned changes, or
    the validation errors, as a sticky comment.
 3. Merge it. The push to the default branch applies the configuration.
-   Use the [PR commands](../../reference/pr-commands/) to refresh the diff
-   or re-apply without a new commit.
+   Before the merge, use the [PR commands](../../reference/pr-commands/) to
+   refresh the diff.
 
 ## A first pull request {#a-first-pull-request}
 

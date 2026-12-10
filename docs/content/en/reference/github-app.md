@@ -23,7 +23,7 @@ shows how to create the App from it.
 | `repository_hooks: write`           | repo  | repository webhooks (`/repos/:o/:r/hooks`)                                                              |
 | `repository_custom_properties: write` | repo  | reading and writing custom-property values on repos                                                     |
 | `contents: read`                    | repo  | reading `.github/settings/*.yml` from the default branch and PR head                                    |
-| `metadata: read`                    | repo  | mandatory for any App installation; also required by GraphQL prefetch and the commenter's permission lookup for `apply` |
+| `metadata: read`                    | repo  | mandatory for any App installation; also required by GraphQL prefetch |
 | `pull_requests: write`              | repo  | the sticky dry-run comment on `pull_request.opened`/`synchronize`, the reply to a PR command, and the PR head lookup for `recheck` |
 | `issues: read`                      | repo  | dependency of `pull_requests` permission family in GitHub's model                                       |
 | `members: write`                    | org   | `PUT/DELETE /orgs/:org/teams/:slug/repos/...` to bind/unbind teams                                      |

@@ -22,8 +22,8 @@ liste ce qui a changé.
   événements de paramètres envoyés quand quelqu'un modifie un paramètre hors
   de l'App lancent une [vérification de dérive](../drift/).
 - **Commandes en commentaire de PR** : mentionnez le bot
-  (`@repo-settings recheck`, `@repo-settings apply`) pour rafraîchir le diff
-  ou appliquer la configuration sans quitter la PR. Voir
+  (`@repo-settings recheck`) pour rafraîchir le diff sans quitter la PR ;
+  aucune commande n'applique les paramètres. Voir
   [Commandes de PR](../../reference/pr-commands/).
 - **API HTTP** : `POST /api/reconcile` pour des exécutions ponctuelles ou
   sélectives ; `POST /api/validate` pour vérifier un fichier YAML avant de

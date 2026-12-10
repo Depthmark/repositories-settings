@@ -72,4 +72,4 @@ Ces avertissements ne bloquent pas l'application pour l'instant.
 
 </details>
 
-> Commentez `apply` pour appliquer maintenant, `recheck` pour actualiser.
+> Fusionnez cette demande de tirage pour appliquer ces changements, ou commentez `recheck` pour actualiser.

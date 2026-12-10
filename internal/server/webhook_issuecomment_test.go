@@ -1,11 +1,9 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -30,10 +28,6 @@ type ghStub struct {
 	// fails its lookup with that status instead.
 	headSHA    string
 	pullStatus int
-	// permission and roleName answer the collaborator permission lookup;
-	// a non-zero permStatus fails it with that status instead.
-	permission, roleName string
-	permStatus           int
 }
 
 type recordedReq struct {
@@ -43,7 +37,7 @@ type recordedReq struct {
 
 func newGHStub(t *testing.T) *ghStub {
 	t.Helper()
-	g := &ghStub{headSHA: "headsha", permission: "write", roleName: "write"}
+	g := &ghStub{headSHA: "headsha"}
 	g.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		g.reqs = append(g.reqs, recordedReq{Method: r.Method, Path: r.URL.Path, Body: string(body)})
@@ -58,13 +52,6 @@ func newGHStub(t *testing.T) *ghStub {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"number": 42, "head": map[string]any{"sha": g.headSHA}})
-		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/repos/o/r/collaborators/") &&
-			strings.HasSuffix(r.URL.Path, "/permission"):
-			if g.permStatus != 0 {
-				http.Error(w, `{"message":"lookup failed"}`, g.permStatus)
-				return
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"permission": g.permission, "role_name": g.roleName})
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/comments") &&
 			strings.Contains(r.URL.Path, "/issues/"):
 			_ = json.NewEncoder(w).Encode([]map[string]any{})
@@ -195,101 +182,61 @@ func TestWebhook_IssueComment_RecheckFailsWhenPRLookupFails(t *testing.T) {
 	}
 }
 
-// apply asks GitHub for the commenter's permission and ignores the
-// payload's author_association, which calls read-only members MEMBER.
-func TestWebhook_IssueComment_ApplyChecksRepositoryPermission(t *testing.T) {
+// apply is gone (ADR 0005): a comment that still asks for it, on an open
+// or a merged pull request, by an owner or anyone else, reads no settings,
+// looks up no permission and writes nothing but the help reply, which says
+// that settings apply on merge.
+func TestWebhook_IssueComment_ApplyIsGone(t *testing.T) {
+	open := map[string]any{"url": "x"}
+	merged := map[string]any{"url": "x", "merged_at": "2026-12-09T10:00:00Z"}
 	tests := []struct {
 		name        string
+		body        string
 		association string
-		permission  string
-		roleName    string
-		wantApply   bool
-		wantNamed   string
+		pullRequest map[string]any
 	}{
-		{name: "read member is refused", association: "MEMBER", permission: "read", roleName: "read", wantNamed: "`read`"},
-		{name: "triage collaborator is refused", association: "COLLABORATOR", permission: "read", roleName: "triage", wantNamed: "`triage`"},
-		{name: "no role falls back to the base permission", association: "OWNER", permission: "none", wantNamed: "`none`"},
-		{name: "write applies", association: "NONE", permission: "write", roleName: "write", wantApply: true},
-		{name: "maintain applies", association: "NONE", permission: "write", roleName: "maintain", wantApply: true},
-		{name: "admin applies", association: "NONE", permission: "admin", roleName: "admin", wantApply: true},
+		{name: "mention on an open pull request", body: "@repo-settings apply", association: "OWNER", pullRequest: open},
+		{name: "slash form on an open pull request", body: "/repo-settings apply", association: "MEMBER", pullRequest: open},
+		{name: "mention on a merged pull request", body: "@repo-settings apply", association: "OWNER", pullRequest: merged},
+		{name: "from a stranger", body: "@repo-settings apply", association: "NONE", pullRequest: open},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			gh := newGHStub(t)
 			defer gh.close()
-			gh.permission, gh.roleName = tt.permission, tt.roleName
 			var refs []string
 			s := newServer(t, gh, settingsByRef(&refs))
 
-			rr := postWebhook(s, "issue_comment", buildPayload("@repo-settings apply", tt.association))
+			rr := postWebhook(s, "issue_comment", marshalJSON(map[string]any{
+				"action":     "created",
+				"repository": map[string]any{"name": "r", "owner": map[string]any{"login": "o"}},
+				"issue":      map[string]any{"number": 42, "pull_request": tt.pullRequest},
+				"comment": map[string]any{
+					"body":               tt.body,
+					"author_association": tt.association,
+					"user":               map[string]any{"login": "alice", "type": "User"},
+				},
+			}))
 			if rr.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200: %s", rr.Code, rr.Body.String())
 			}
-			if got := gh.count(http.MethodGet, "/repos/o/r/collaborators/alice/permission"); got != 1 {
-				t.Fatalf("permission lookups = %d, want 1", got)
+			if len(refs) != 0 {
+				t.Fatalf("settings loaded at %q, want no load", refs)
+			}
+			for _, r := range gh.requests() {
+				if !strings.HasPrefix(r.Path, "/repos/o/r/issues/") {
+					t.Errorf("request %s %s, want only the help comment's calls", r.Method, r.Path)
+				}
 			}
 			bodies := gh.postedBodies()
 			if len(bodies) != 1 {
 				t.Fatalf("comments posted = %d, want 1", len(bodies))
 			}
-			if !tt.wantApply {
-				if len(refs) != 0 {
-					t.Fatalf("settings loaded at %q despite refusal", refs)
-				}
-				if gh.count(http.MethodPatch, "/repos/o/r") != 0 {
-					t.Fatal("repository was patched despite refusal")
-				}
-				if !strings.Contains(bodies[0], tt.wantNamed) {
-					t.Fatalf("refusal %q does not name %s", bodies[0], tt.wantNamed)
-				}
-				return
+			if want := "**repo-settings** commands:"; !strings.Contains(bodies[0], want) {
+				t.Fatalf("comment %q is not the help reply", bodies[0])
 			}
-			// apply applies the default branch, never the PR head.
-			if len(refs) != 1 || refs[0] != "" {
-				t.Fatalf("settings refs = %q, want the default branch only", refs)
-			}
-			if gh.count(http.MethodPatch, "/repos/o/r") != 1 {
-				t.Fatalf("repository patches = %d, want 1", gh.count(http.MethodPatch, "/repos/o/r"))
-			}
-			if !strings.Contains(bodies[0], "applied") {
-				t.Fatalf("apply report missing: %s", bodies[0])
-			}
-		})
-	}
-}
-
-// A permission lookup that fails refuses apply and logs GitHub's status;
-// it never falls back to the payload's author_association.
-func TestWebhook_IssueComment_ApplyRefusedWhenPermissionLookupFails(t *testing.T) {
-	tests := []struct {
-		name   string
-		status int
-	}{
-		{name: "user not found", status: http.StatusNotFound},
-		{name: "GitHub error", status: http.StatusBadGateway},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gh := newGHStub(t)
-			defer gh.close()
-			gh.permStatus = tt.status
-			var logs bytes.Buffer
-			var refs []string
-			s := newServerWithLogger(t, gh, settingsByRef(&refs), slog.New(slog.NewJSONHandler(&logs, nil)))
-
-			rr := postWebhook(s, "issue_comment", buildPayload("@repo-settings apply", "OWNER"))
-			if rr.Code != http.StatusInternalServerError {
-				t.Fatalf("status = %d, want 500: %s", rr.Code, rr.Body.String())
-			}
-			if len(refs) != 0 {
-				t.Fatalf("settings loaded at %q despite failed lookup", refs)
-			}
-			bodies := gh.postedBodies()
-			if len(bodies) != 1 || !strings.Contains(bodies[0], "could not be checked") {
-				t.Fatalf("comments = %q, want one refusal", bodies)
-			}
-			if want := fmt.Sprintf(`"status":%d`, tt.status); !strings.Contains(logs.String(), want) {
-				t.Fatalf("log %q does not carry %s", logs.String(), want)
+			if !strings.Contains(rr.Body.String(), `"command":"help"`) {
+				t.Fatalf("response %s does not name the help command", rr.Body.String())
 			}
 		})
 	}

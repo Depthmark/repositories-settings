@@ -11,7 +11,8 @@ names, against the default branch's settings, 30 seconds after the first
 event, so a burst of edits is checked once. It logs a `settings drift`
 line with the repository, the event, the sender and each changed field
 path, and counts it in `repo_settings_drift_detected_total`. It never
-reverts: correcting drift stays a merge or `@repo-settings apply`.
+reverts: correcting drift takes a push to the default branch, such as a
+merge, or an operator's `POST /api/reconcile`.
 
 | Event                    | Action(s)                                              | Resource checked |
 | ------------------------ | ------------------------------------------------------ | ---------------- |
