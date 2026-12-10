@@ -73,7 +73,7 @@ documents all 15 files.
 ## What it does
 
 - **Reviewed in a pull request.** A dry run comments the exact changes; the
-  merge applies them. `@repo-settings apply` re-applies the default branch.
+  merge applies them, and no comment can apply anything.
 - **Only what you declare.** A setting you never mention stays as it is. A
   list you declare, such as teams, rulesets or webhooks, is authoritative.
 - **Organization defaults and policy.** An admin repository layers defaults

@@ -19,9 +19,9 @@ lists what changed.
   diff (or with validation errors when the YAML can't be parsed).
   Settings events sent when someone changes a setting outside the App
   start a [drift check](../drift/).
-- **PR comment commands**: mention the bot (`@repo-settings recheck`,
-  `@repo-settings apply`) to refresh the diff or apply the configuration
-  without leaving the PR. See [PR commands](../../reference/pr-commands/).
+- **PR comment commands**: mention the bot (`@repo-settings recheck`) to
+  refresh the diff without leaving the PR; no command applies settings. See
+  [PR commands](../../reference/pr-commands/).
 - **HTTP API**: `POST /api/reconcile` for ad-hoc or selective runs;
   `POST /api/validate` to check a YAML file before committing;
   `POST /api/check` to dry-run a commit, such as a pull request head.

@@ -107,8 +107,8 @@ func TestReconcile_PolicyBlocksDryRunToo(t *testing.T) {
 			t.Errorf("report is missing %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "Comment `apply`") {
-		t.Error("the apply hint must not appear on a refused run")
+	if strings.Contains(out, "Merge this pull request to apply") {
+		t.Error("the merge hint must not appear on a refused run")
 	}
 }
 

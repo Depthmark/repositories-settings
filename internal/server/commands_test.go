@@ -16,12 +16,13 @@ func TestParseComment_Variants(t *testing.T) {
 	}{
 		{"empty body", "", "repo-settings", CmdNone},
 		{"mention recheck", "@repo-settings recheck", "repo-settings", CmdRecheck},
-		{"mention apply", "@repo-settings apply", "repo-settings", CmdApply},
+		{"removed apply returns help", "@repo-settings apply", "repo-settings", CmdHelp},
+		{"removed apply in slash form returns help", "/repo-settings apply", "repo-settings", CmdHelp},
 		{"diff alias", "@repo-settings diff", "repo-settings", CmdRecheck},
 		{"slash with slug", "/repo-settings recheck", "repo-settings", CmdRecheck},
 		{"slash without configured slug", "/repo-settings recheck", "", CmdRecheck},
-		{"colon separator", "@repo-settings: apply", "repo-settings", CmdApply},
-		{"case insensitive", "@Repo-Settings APPLY", "repo-settings", CmdApply},
+		{"colon separator", "@repo-settings: recheck", "repo-settings", CmdRecheck},
+		{"case insensitive", "@Repo-Settings RECHECK", "repo-settings", CmdRecheck},
 		{"trigger but no verb returns help", "@repo-settings", "repo-settings", CmdHelp},
 		{"unrelated mention", "thanks @someone-else for the review", "repo-settings", CmdNone},
 		{"quoted previous comment ignored", "> @repo-settings apply\n\nlooks fine to me", "repo-settings", CmdNone},
@@ -40,7 +41,7 @@ func TestParseComment_Variants(t *testing.T) {
 
 // GitHub maps maintain to write and triage to read in `permission`, so
 // the decision reads that field and role_name only names the role.
-func TestCanApply(t *testing.T) {
+func TestCanWrite(t *testing.T) {
 	cases := []struct {
 		name string
 		perm ghclient.RepoPermission
@@ -58,19 +59,10 @@ func TestCanApply(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := CanApply(tc.perm); got != tc.want {
-				t.Errorf("CanApply(%+v) = %v, want %v", tc.perm, got, tc.want)
+			if got := CanWrite(tc.perm); got != tc.want {
+				t.Errorf("CanWrite(%+v) = %v, want %v", tc.perm, got, tc.want)
 			}
 		})
-	}
-}
-
-func TestApply_IsPrivileged(t *testing.T) {
-	if !CmdApply.IsPrivileged() {
-		t.Fatal("apply must be privileged")
-	}
-	if CmdRecheck.IsPrivileged() {
-		t.Fatal("recheck should not be privileged")
 	}
 }
 

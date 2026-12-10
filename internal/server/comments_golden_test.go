@@ -84,11 +84,6 @@ func goldenComments(lang catalog.Language) map[string]string {
 	for name, rep := range goldenReports {
 		out[name] = formatDryRunComment(rep, lang)
 	}
-	out["apply"] = formatApplyReport(&reconciler.Report{Applied: []applier.Result{
-		{Resource: "repository", Action: applier.Updated, Success: true},
-		{Resource: "teams.platform", Action: applier.Created, Error: "POST /orgs/o/teams: 422 Validation Failed"},
-	}}, lang)
-	out["apply-nothing"] = formatApplyReport(&reconciler.Report{}, lang)
 	out["config-error"] = formatConfigErrors(errors.Join(
 		&config.ValidationError{File: ".github/settings/repo.yml", Issues: []string{
 			"line 3: repository.has_wiki must be true or false (got \"yes\")",
@@ -96,8 +91,6 @@ func goldenComments(lang catalog.Language) map[string]string {
 		}},
 		errors.New("reading .github/settings/teams.yml: 404 Not Found"),
 	), lang)
-	out["refusal-permission-too-low"] = formatPermissionTooLow("octocat", "triage", lang)
-	out["refusal-permission-unchecked"] = formatPermissionUnchecked("octocat", lang)
 	out["help"] = HelpMarkdown("repo-settings", lang)
 	return out
 }

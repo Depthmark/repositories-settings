@@ -10,7 +10,7 @@ import (
 )
 
 // A clean dry-run with no diffs and no failed lanes produces the
-// "no changes" verdict — no Errors header, no apply hint.
+// "no changes" verdict — no Errors header, no merge hint.
 func TestFormatReportMarkdown_NoChanges(t *testing.T) {
 	out := FormatReportMarkdown(&Report{DryRun: true}, catalog.English)
 	for _, want := range []string{
@@ -25,7 +25,7 @@ func TestFormatReportMarkdown_NoChanges(t *testing.T) {
 	for _, unwanted := range []string{
 		"Errors",
 		"## :rotating_light:",
-		"Comment `apply`",
+		"Merge this pull request to apply",
 		"add ·",
 	} {
 		if strings.Contains(out, unwanted) {
@@ -50,7 +50,7 @@ func TestFormatReportMarkdown_VerdictDryRunReadyToApply(t *testing.T) {
 		"## :large_blue_circle: repo-settings — 3 change(s) ready to apply",
 		"**1 add · 1 modify · 1 remove**",
 		"<summary>What's changing</summary>",
-		"Comment `apply`",
+		"Merge this pull request to apply",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
@@ -74,14 +74,14 @@ func TestFormatReportMarkdown_VerdictAppliedSuccess(t *testing.T) {
 	if !strings.Contains(out, "applied 1 change(s)") {
 		t.Errorf("expected applied verdict:\n%s", out)
 	}
-	if strings.Contains(out, "Comment `apply`") {
-		t.Errorf("apply hint should be omitted on a real apply:\n%s", out)
+	if strings.Contains(out, "Merge this pull request to apply") {
+		t.Errorf("merge hint should be omitted on a real apply:\n%s", out)
 	}
 }
 
 // When at least one lane fails, the verdict is "blocked" with the
-// error count, and the Errors section comes before the diff. Apply
-// hint is suppressed because it would be misleading (apply would
+// error count, and the Errors section comes before the diff. Merge
+// hint is suppressed because it would be misleading (the merge would
 // re-fail).
 func TestFormatReportMarkdown_VerdictBlockedShowsErrorsFirst(t *testing.T) {
 	rep := &Report{
@@ -116,9 +116,9 @@ func TestFormatReportMarkdown_VerdictBlockedShowsErrorsFirst(t *testing.T) {
 		t.Fatalf("Errors must precede diff: errIdx=%d diffIdx=%d\n%s", errIdx, diffIdx, out)
 	}
 
-	// Apply hint suppressed when there are errors.
-	if strings.Contains(out, "Comment `apply`") {
-		t.Errorf("apply hint should be suppressed when errors are present:\n%s", out)
+	// Merge hint suppressed when there are errors.
+	if strings.Contains(out, "Merge this pull request to apply") {
+		t.Errorf("merge hint should be suppressed when errors are present:\n%s", out)
 	}
 
 	// Successful entries must not appear in the Errors table.

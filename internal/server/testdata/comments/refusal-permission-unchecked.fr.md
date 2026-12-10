@@ -1,1 +1,0 @@
-:lock: `apply` refusé : la permission de @octocat sur ce dépôt n'a pas pu être vérifiée.

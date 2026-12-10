@@ -28,7 +28,7 @@ const (
 	ErrorsSummary
 	ErrorsDetail
 	ChangesSummary
-	ApplyHint
+	MergeHint
 	ColumnField
 	ColumnPolicy
 	ColumnReason
@@ -45,22 +45,14 @@ const (
 	DiffUnchanged
 
 	// The comments that answer a pull request command.
-	ApplyTitle
-	ApplyNothing
-	ApplySucceeded
-	ApplyFailed
 	ConfigErrorTitle
 	ConfigErrorIntro
 	ConfigErrorOutro
-	PermissionUnchecked
-	PermissionTooLow
 	LoadingPullRequestFailed
-	LoadingConfigFailed
-	ReconcileFailed
 	HelpTitle
 	HelpRecheck
-	HelpApply
 	HelpHelp
+	HelpMergeApplies
 
 	// What to do about each /api error code.
 	HelpBodyMalformed
@@ -154,9 +146,9 @@ var entries = map[Key]map[Language]string{
 		English: "What's changing",
 		French:  "Ce qui change",
 	},
-	ApplyHint: {
-		English: "Comment `apply` to apply now, `recheck` to refresh.",
-		French:  "Commentez `apply` pour appliquer maintenant, `recheck` pour actualiser.",
+	MergeHint: {
+		English: "Merge this pull request to apply these changes, or comment `recheck` to refresh.",
+		French:  "Fusionnez cette demande de tirage pour appliquer ces changements, ou commentez `recheck` pour actualiser.",
 	},
 	ColumnField:     {English: "Field", French: "Champ"},
 	ColumnPolicy:    {English: "Policy", French: "Politique"},
@@ -178,16 +170,6 @@ var entries = map[Key]map[Language]string{
 	DiffAdd:       {English: "Add", French: "Ajout"},
 	DiffUnchanged: {English: "%d unchanged", French: "%d inchangée(s)"},
 
-	ApplyTitle: {
-		English: "repo-settings — applied",
-		French:  "repo-settings — appliqué",
-	},
-	ApplyNothing: {
-		English: "No mutations were necessary; configuration already matched.",
-		French:  "Aucune modification n'était nécessaire ; la configuration correspondait déjà.",
-	},
-	ApplySucceeded: {English: "%d successful", French: "%d réussie(s)"},
-	ApplyFailed:    {English: "%d failed", French: "%d en échec"},
 	ConfigErrorTitle: {
 		English: "repo-settings — configuration error",
 		French:  "repo-settings — erreur de configuration",
@@ -200,25 +182,9 @@ var entries = map[Key]map[Language]string{
 		English: "Fix the file(s) above and push again, or comment `recheck` to retry.",
 		French:  "Corrigez le ou les fichiers ci-dessus et poussez de nouveau, ou commentez `recheck` pour réessayer.",
 	},
-	PermissionUnchecked: {
-		English: "`apply` refused: the permission of @%s on this repository could not be checked.",
-		French:  "`apply` refusé : la permission de @%s sur ce dépôt n'a pas pu être vérifiée.",
-	},
-	PermissionTooLow: {
-		English: "`apply` requires write, maintain or admin permission; @%s has `%s`.",
-		French:  "`apply` exige la permission write, maintain ou admin ; @%s a `%s`.",
-	},
 	LoadingPullRequestFailed: {
 		English: "loading the pull request failed: `%s`",
 		French:  "le chargement de la demande de tirage a échoué : `%s`",
-	},
-	LoadingConfigFailed: {
-		English: "loading config failed: `%s`",
-		French:  "le chargement de la configuration a échoué : `%s`",
-	},
-	ReconcileFailed: {
-		English: "reconcile failed: `%s`",
-		French:  "la réconciliation a échoué : `%s`",
 	},
 	HelpTitle: {
 		English: "**%s** commands:",
@@ -228,13 +194,13 @@ var entries = map[Key]map[Language]string{
 		English: "`@%s recheck` (alias `diff`) — dry-run this pull request's head and refresh the diff comment.",
 		French:  "`@%s recheck` (alias `diff`) — lance une simulation sur la tête de cette demande de tirage et actualise le commentaire des changements.",
 	},
-	HelpApply: {
-		English: "`@%s apply` — apply the default branch's configuration now. Requires write, maintain or admin permission.",
-		French:  "`@%s apply` — applique maintenant la configuration de la branche par défaut. Exige la permission write, maintain ou admin.",
-	},
 	HelpHelp: {
 		English: "`@%s help` — show this message.",
 		French:  "`@%s help` — affiche ce message.",
+	},
+	HelpMergeApplies: {
+		English: "Settings apply from the default branch, when a pull request merges into it; no command applies them.",
+		French:  "Les paramètres s'appliquent depuis la branche par défaut, quand une demande de tirage y est fusionnée ; aucune commande ne les applique.",
 	},
 
 	HelpBodyMalformed: {

@@ -12,8 +12,9 @@ par défaut, 30 secondes après le premier événement : une rafale de
 modifications n'est donc vérifiée qu'une fois. Il journalise une ligne
 `settings drift` avec le dépôt, l'événement, l'expéditeur et le chemin de
 chaque champ modifié, et la compte dans `repo_settings_drift_detected_total`.
-Il n'annule jamais rien : corriger une dérive reste une fusion ou
-`@repo-settings apply`.
+Il n'annule jamais rien : corriger une dérive demande une poussée vers la
+branche par défaut, comme une fusion, ou un `POST /api/reconcile` d'un
+opérateur.
 
 | Événement                | Action(s)                                              | Ressource vérifiée |
 | ------------------------ | ------------------------------------------------------ | ------------------ |

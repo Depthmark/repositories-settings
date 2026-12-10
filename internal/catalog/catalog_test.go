@@ -113,8 +113,8 @@ func TestText(t *testing.T) {
 }
 
 func TestText_KeepsAPercentInAnArgument(t *testing.T) {
-	got := English.Text(ReconcileFailed, "100% of quota used")
-	if want := "reconcile failed: `100% of quota used`"; got != want {
+	got := English.Text(LoadingPullRequestFailed, "100% of quota used")
+	if want := "loading the pull request failed: `100% of quota used`"; got != want {
 		t.Fatalf("Text = %q, want %q", got, want)
 	}
 }
@@ -247,13 +247,13 @@ func TestEntries_FailOnAMissingTranslation(t *testing.T) {
 		french string
 	}{
 		{name: "missing", french: ""},
-		{name: "dropped argument", french: "la réconciliation a échoué"},
-		{name: "translated code span", french: "la réconciliation a échoué : `%s` `appliquer`"},
+		{name: "dropped argument", french: "le chargement de la demande de tirage a échoué"},
+		{name: "translated code span", french: "le chargement de la demande de tirage a échoué : `%s` `appliquer`"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			probe := maps.Clone(entries)
-			probe[ReconcileFailed] = map[Language]string{English: entries[ReconcileFailed][English], French: tt.french}
+			probe[LoadingPullRequestFailed] = map[Language]string{English: entries[LoadingPullRequestFailed][English], French: tt.french}
 			if problems := entryProblems(probe); len(problems) == 0 {
 				t.Fatalf("a French entry %q passed the check", tt.french)
 			}

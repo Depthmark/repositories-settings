@@ -1,6 +1,6 @@
 ---
 title: Commandes de PR
-description: "Les commandes @repo-settings qu'un contributeur tape sur une demande de tirage, qui peut les lancer, et comment le commentaire épinglé est tenu."
+description: "Les commandes @repo-settings qu'un contributeur tape sur une demande de tirage, pourquoi aucune n'applique les paramètres, et comment le commentaire épinglé est tenu."
 translationKey: reference-pr-commands
 weight: 4
 ---
@@ -13,14 +13,17 @@ slug au début d'une ligne de commentaire, suivi éventuellement d'un verbe :
 | ----------------------------- | ------------------------------------------------------------------- |
 | `@repo-settings recheck`      | Lance une simulation sur la tête de la demande de tirage et rafraîchit le commentaire épinglé du diff. |
 | `@repo-settings diff`         | Alias de `recheck`.                                                 |
-| `@repo-settings apply`        | Applique maintenant la configuration de la branche par défaut, pas celle de la demande de tirage : des paramètres non fusionnés n'échappent jamais à la revue. Le service demande à GitHub la permission du commentateur sur le dépôt ; `write`, `maintain` et `admin` appliquent, tandis que `read`, `triage` et une recherche échouée sont refusés. |
-| `@repo-settings help`         | Publie la liste des commandes. Se déclenche aussi quand un slug connu apparaît sur une ligne sans verbe. |
+| `@repo-settings help`         | Publie la liste des commandes. Se déclenche aussi quand un slug connu apparaît sur une ligne sans verbe, ou avec un verbe inconnu. |
 | `/repo-settings <verb>`       | Variante avec barre oblique : les mêmes verbes.                    |
 
 Les lignes de commentaire qui ne *commencent pas* par le déclencheur sont
 ignorées : une phrase comme « merci @repo-settings, ça me va » ou
-`> @repo-settings apply` (réponse citée) ne lance aucune commande. Le slug
+`> @repo-settings recheck` (réponse citée) ne lance aucune commande. Le slug
 est `APP_SLUG`, `repo-settings` sauf si le déploiement en fixe un autre.
+
+Aucune commande n'applique les paramètres : ils s'appliquent depuis la
+branche par défaut, quand une demande de tirage y est fusionnée. La
+commande `apply` n'existe plus et reçoit la réponse d'aide.
 
 ## Le commentaire épinglé {#the-sticky-comment}
 
