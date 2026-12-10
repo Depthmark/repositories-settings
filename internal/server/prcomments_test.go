@@ -41,8 +41,8 @@ func fakeGH(t *testing.T, existingBody string) (*httptest.Server, *int32, *int32
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 1234, "body": v["body"]})
 		case r.Method == http.MethodPatch && strings.Contains(r.URL.Path, "/issues/comments/"):
 			atomic.AddInt32(&patches, 1)
-			w.WriteHeader(http.StatusOK)
-			_ = json.NewEncoder(w).Encode(map[string]any{})
+			// GitHub answers an edit with the comment as it now stands.
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 9000})
 		default:
 			http.NotFound(w, r)
 		}
@@ -65,13 +65,13 @@ func TestUpsertStickyComment_CreatesWhenAbsent(t *testing.T) {
 	cl, rl := newClient(srv)
 	defer rl.Stop()
 
-	id, err := upsertStickyComment(context.Background(), cl,
+	c, err := upsertStickyComment(context.Background(), cl,
 		config.Repo{Owner: "o", Name: "r"}, 7, "hello")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id != 1234 {
-		t.Fatalf("returned id = %d, want 1234", id)
+	if c.ID != 1234 {
+		t.Fatalf("returned id = %d, want 1234", c.ID)
 	}
 	if atomic.LoadInt32(posts) != 1 {
 		t.Fatalf("posts = %d, want 1", atomic.LoadInt32(posts))
@@ -89,13 +89,13 @@ func TestUpsertStickyComment_UpdatesWhenPresent(t *testing.T) {
 	cl, rl := newClient(srv)
 	defer rl.Stop()
 
-	id, err := upsertStickyComment(context.Background(), cl,
+	c, err := upsertStickyComment(context.Background(), cl,
 		config.Repo{Owner: "o", Name: "r"}, 7, "new body")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id != 9000 {
-		t.Fatalf("returned id = %d, want 9000 (existing comment)", id)
+	if c.ID != 9000 {
+		t.Fatalf("returned id = %d, want 9000 (existing comment)", c.ID)
 	}
 	if atomic.LoadInt32(posts) != 0 {
 		t.Fatalf("posts = %d, want 0 when sticky exists", atomic.LoadInt32(posts))

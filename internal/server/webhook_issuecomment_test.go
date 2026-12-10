@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -26,15 +27,29 @@ type ghStub struct {
 	reqs []recordedReq
 	srv  *httptest.Server
 
-	// headSHA is the head of pull request 42; a non-zero pullStatus
-	// fails its lookup with that status instead.
-	headSHA    string
-	pullStatus int
+	// headSHA and baseRef are the head and the base of pull request 42;
+	// a non-zero pullStatus fails its lookup with that status instead.
+	headSHA, baseRef string
+	pullStatus       int
 	// permission and roleName answer the collaborator permission lookup;
 	// a non-zero permStatus fails it with that status instead.
 	permission, roleName string
 	permStatus           int
+	// files are the files of every pull request, served 100 to a page
+	// as GitHub does; a non-zero filesStatus fails the listing instead.
+	files       []map[string]any
+	filesStatus int
+	// checkStatus, when non-zero, fails every check run write with it.
+	checkStatus int
+	// sticky, when set, is the body of a sticky comment already on the
+	// pull request.
+	sticky string
+	// repoStatus, when non-zero, fails the live repository read with it.
+	repoStatus int
 }
+
+// settingsFile is a pull request file under the settings directory.
+var settingsFile = map[string]any{"filename": ".github/settings/repo.yml", "status": "modified"}
 
 type recordedReq struct {
 	Method, Path string
@@ -43,13 +58,33 @@ type recordedReq struct {
 
 func newGHStub(t *testing.T) *ghStub {
 	t.Helper()
-	g := &ghStub{headSHA: "headsha", permission: "write", roleName: "write"}
+	g := &ghStub{
+		headSHA: "headsha", baseRef: "main", permission: "write", roleName: "write",
+		files: []map[string]any{settingsFile},
+	}
 	g.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		g.reqs = append(g.reqs, recordedReq{Method: r.Method, Path: r.URL.Path, Body: string(body)})
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r":
+			if g.repoStatus != 0 {
+				http.Error(w, `{"message":"read failed"}`, g.repoStatus)
+				return
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"description": "live", "topics": []string{}})
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/repos/o/r/pulls/") &&
+			strings.HasSuffix(r.URL.Path, "/files"):
+			if g.filesStatus != 0 {
+				http.Error(w, `{"message":"listing failed"}`, g.filesStatus)
+				return
+			}
+			g.serveFiles(w, r)
+		case r.URL.Path == "/repos/o/r/check-runs" || strings.HasPrefix(r.URL.Path, "/repos/o/r/check-runs/"):
+			if g.checkStatus != 0 {
+				http.Error(w, `{"message":"Resource not accessible by integration"}`, g.checkStatus)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 77})
 		case r.Method == http.MethodPatch && r.URL.Path == "/repos/o/r":
 			_ = json.NewEncoder(w).Encode(map[string]any{})
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/pulls/42":
@@ -57,7 +92,9 @@ func newGHStub(t *testing.T) *ghStub {
 				http.Error(w, `{"message":"lookup failed"}`, g.pullStatus)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"number": 42, "head": map[string]any{"sha": g.headSHA}})
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"number": 42, "head": map[string]any{"sha": g.headSHA}, "base": map[string]any{"ref": g.baseRef},
+			})
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/repos/o/r/collaborators/") &&
 			strings.HasSuffix(r.URL.Path, "/permission"):
 			if g.permStatus != 0 {
@@ -67,17 +104,40 @@ func newGHStub(t *testing.T) *ghStub {
 			_ = json.NewEncoder(w).Encode(map[string]any{"permission": g.permission, "role_name": g.roleName})
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/comments") &&
 			strings.Contains(r.URL.Path, "/issues/"):
-			_ = json.NewEncoder(w).Encode([]map[string]any{})
+			comments := []map[string]any{}
+			if g.sticky != "" {
+				comments = append(comments, map[string]any{"id": 556, "body": stickyMarker + "\n" + g.sticky})
+			}
+			_ = json.NewEncoder(w).Encode(comments)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/comments"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": 555, "body": "ok"})
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": 555, "body": "ok", "html_url": "https://github.com/o/r/pull/42#issuecomment-555",
+			})
 		case r.Method == http.MethodPatch && strings.Contains(r.URL.Path, "/comments/"):
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("{}"))
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": 556, "html_url": "https://github.com/o/r/pull/42#issuecomment-556",
+			})
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	return g
+}
+
+// serveFiles answers one page of the pull request's files, with the
+// Link header go-github follows to the next page.
+func (g *ghStub) serveFiles(w http.ResponseWriter, r *http.Request) {
+	const perPage = 100
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if page < 1 {
+		page = 1
+	}
+	start := min((page-1)*perPage, len(g.files))
+	end := min(start+perPage, len(g.files))
+	if end < len(g.files) {
+		w.Header().Set("Link", fmt.Sprintf(`<%s%s?page=%d>; rel="next"`, g.srv.URL, r.URL.Path, page+1))
+	}
+	_ = json.NewEncoder(w).Encode(g.files[start:end])
 }
 
 func (g *ghStub) close()                  { g.srv.Close() }
@@ -334,8 +394,8 @@ func TestWebhook_PullRequest_ConfigErrorPostsComment(t *testing.T) {
 	payload := `{
       "action":"opened",
       "number":7,
-      "repository":{"name":"r","owner":{"login":"o"}},
-      "pull_request":{"number":7,"head":{"ref":"feature","sha":"deadbeef"}}
+      "repository":{"name":"r","owner":{"login":"o"},"default_branch":"main"},
+      "pull_request":{"number":7,"head":{"ref":"feature","sha":"deadbeef"},"base":{"ref":"main"}}
     }`
 	rr := postWebhook(s, "pull_request", payload)
 	if rr.Code != 200 {

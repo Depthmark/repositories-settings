@@ -20,7 +20,7 @@ parité ne les a comparés à ceux du service TypeScript.
 | `api_calls_total`            | counter   | `method`, `route`, `status` |
 | `webhook_events_total`       | counter   | `event`, `action`            |
 | `policy_violations_total`    | counter   | `severity`, `field`          |
-| `pr_check_total`             | counter   | `result`                     |
+| `pr_check_total`             | counter   | `result` : `success`, `neutral`, `failure`, un par appel à `/api/check` ou par vérification `repo-settings` terminée |
 | `oidc_validations_total`     | counter   | `issuer`, `result`           |
 | `api_authorizations_total`   | counter   | `kind`, `result`             |
 | `repo_settings_drift_events_total` | counter | `event`, `result` : `checked`, `own_change`, `coalesced`, `unmanaged`, `ignored`, `no_repository`, `policy_blocked`, `failed`, `dropped` |

@@ -15,6 +15,7 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/metrics"
 	"github.com/Depthmark/repositories-settings/internal/reconciler"
 	"github.com/depthmark/go-ghkit/webhook"
+	"github.com/google/go-github/v76/github"
 )
 
 // errWebhookUnconfigured refuses every delivery when no verifier was
@@ -45,6 +46,9 @@ type genericPayload struct {
 			Ref string `json:"ref"`
 			SHA string `json:"sha"`
 		} `json:"head"`
+		Base struct {
+			Ref string `json:"ref"`
+		} `json:"base"`
 		Merged bool `json:"merged"`
 	} `json:"pull_request"`
 	Issue struct {
@@ -120,6 +124,10 @@ func (h *webhookHandler) deliver(w http.ResponseWriter, r *http.Request, d webho
 		h.handlePullRequest(w, r.Context(), repo, p)
 	case "issue_comment":
 		h.handleIssueComment(w, r.Context(), repo, p)
+	case "check_run":
+		h.handleCheckRun(w, r.Context(), repo, p, d.Payload)
+	case "check_suite":
+		h.handleCheckSuite(w, r.Context(), repo, p, d.Payload)
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "unhandled event"})
 	}
@@ -150,13 +158,30 @@ func (h *webhookHandler) handlePush(w http.ResponseWriter, ctx context.Context, 
 	writeJSON(w, http.StatusOK, rep)
 }
 
-// handlePullRequest runs a dry-run on opened/synchronize/reopened and
-// posts (or updates) a sticky comment showing the diff or any config
-// errors. On merged-close it runs a real reconcile.
+// handlePullRequest reviews a pull request into the default branch on
+// opened, synchronize and reopened: a dry run, the sticky comment and the
+// repo-settings check run. On merged-close it runs a real reconcile.
 func (h *webhookHandler) handlePullRequest(w http.ResponseWriter, ctx context.Context, repo config.Repo, p genericPayload) {
 	switch p.Action {
 	case "opened", "synchronize", "reopened":
-		h.runDryRunAndComment(w, ctx, repo, p.PullRequest.Number, p.PullRequest.Head.SHA)
+		// A pull request into another branch merges nothing the service
+		// applies, so it gets no dry run; missing metadata fails safe.
+		defaultBranch := strings.TrimSpace(p.Repository.DefaultBranch)
+		if defaultBranch == "" {
+			writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "missing default branch"})
+			return
+		}
+		if p.PullRequest.Base.Ref != defaultBranch {
+			writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "pull request not into the default branch"})
+			return
+		}
+		h.reviewPullRequest(w, ctx, repo, prTarget{
+			Number:      p.PullRequest.Number,
+			HeadSHA:     p.PullRequest.Head.SHA,
+			IntoDefault: true,
+			// An opened pull request has no sticky comment yet.
+			MayHaveComment: p.Action != "opened",
+		}, reviewChanges)
 	case "closed":
 		if !p.PullRequest.Merged {
 			writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "pr not merged"})
@@ -210,13 +235,19 @@ func (h *webhookHandler) handleIssueComment(w http.ResponseWriter, ctx context.C
 	case CmdRecheck:
 		// issue_comment carries no head SHA, and an empty ref loads the
 		// default branch, which would replace the PR's plan with main's.
-		sha, err := h.deps.Client.PullRequestHeadSHA(ctx, repo, p.Issue.Number)
+		refs, err := h.deps.Client.PullRequestRefs(ctx, repo, p.Issue.Number)
 		if err != nil {
 			h.commentError(ctx, repo, p.Issue.Number, catalog.LoadingPullRequestFailed, err)
 			h.fail(w, ctx, err)
 			return
 		}
-		h.runDryRunAndComment(w, ctx, repo, p.Issue.Number, sha)
+		defaultBranch := strings.TrimSpace(p.Repository.DefaultBranch)
+		h.reviewPullRequest(w, ctx, repo, prTarget{
+			Number:         p.Issue.Number,
+			HeadSHA:        refs.HeadSHA,
+			IntoDefault:    defaultBranch != "" && refs.BaseRef == defaultBranch,
+			MayHaveComment: true,
+		}, reviewAlways)
 	case CmdApply:
 		if !h.authorizeApply(w, ctx, repo, p.Issue.Number, p.Comment.User.Login) {
 			return
@@ -267,27 +298,74 @@ func (h *webhookHandler) authorizeApply(w http.ResponseWriter, ctx context.Conte
 	return true
 }
 
-// runDryRunAndComment loads settings at headSHA, runs a dry-run, and
-// updates the sticky comment with either the diff or the validation
-// errors. It writes the report to the HTTP response so the caller sees
-// what we did.
-func (h *webhookHandler) runDryRunAndComment(
-	w http.ResponseWriter,
-	ctx context.Context,
-	repo config.Repo,
-	prNumber int,
-	headSHA string,
-) {
-	res, err := h.deps.Settings(ctx, repo, headSHA)
+// prTarget is one head of a pull request to review.
+type prTarget struct {
+	Number  int
+	HeadSHA string
+	// IntoDefault is set for a pull request into the default branch: only
+	// those get a repo-settings check run.
+	IntoDefault bool
+	// MayHaveComment is set when the pull request may carry a sticky
+	// comment from an earlier head, which a head that no longer changes
+	// settings must rewrite.
+	MayHaveComment bool
+}
+
+// reviewMode says whether a pull request that changes no settings still
+// gets a dry run.
+type reviewMode int
+
+const (
+	// reviewChanges dry-runs only a pull request that changes settings,
+	// for the pull_request and re-run events.
+	reviewChanges reviewMode = iota
+	// reviewAlways dry-runs whatever the pull request changes, for a
+	// recheck someone asked for.
+	reviewAlways
+)
+
+// reviewPullRequest loads the settings at the pull request's head, dry-runs
+// them, updates the sticky comment with the diff or the validation errors,
+// and reports the verdict as the repo-settings check run. It writes the
+// report to the HTTP response so the caller sees what was done.
+func (h *webhookHandler) reviewPullRequest(w http.ResponseWriter, ctx context.Context, repo config.Repo, pr prTarget, mode reviewMode) {
+	lang := h.deps.Language
+	check := &prCheck{h: h, repo: repo, pr: pr.Number, headSHA: pr.HeadSHA, off: !pr.IntoDefault}
+	if pr.IntoDefault {
+		paths, truncated, err := h.deps.Client.PullRequestFiles(ctx, repo, pr.Number)
+		if err != nil {
+			check.unfinished(ctx)
+			h.fail(w, ctx, err)
+			return
+		}
+		if !changesSettings(paths, truncated) {
+			// The check passes at once: a pull request that changes no
+			// settings cannot break them, whatever the default branch holds.
+			check.finish(ctx, conclusionSuccess, lang.Text(catalog.CheckTitleNoSettingsChanges),
+				lang.Text(catalog.CheckNoSettingsChangesDetail), "")
+			if mode == reviewChanges {
+				h.noSettingsChanges(w, ctx, repo, pr)
+				return
+			}
+			// The check is done; the dry run below only answers the recheck.
+			check.off = true
+		}
+	}
+	check.start(ctx)
+
+	res, err := h.deps.Settings(ctx, repo, pr.HeadSHA)
 	if err != nil {
 		// Configuration errors from the loader are the operator's
 		// problem to fix, so render them in the PR. Failures from
 		// network/auth are not — they go to the HTTP response only.
 		if isConfigError(err) {
-			_, _ = upsertStickyComment(ctx, h.deps.Client, repo, prNumber, formatConfigErrors(err, h.deps.Language))
+			body := formatConfigErrors(err, lang)
+			comment, _ := upsertStickyComment(ctx, h.deps.Client, repo, pr.Number, body)
+			check.finish(ctx, conclusionFailure, lang.Text(catalog.CheckTitleInvalid), body, commentURL(comment))
 			writeJSON(w, http.StatusOK, map[string]any{"received": true, "config_error": err.Error()})
 			return
 		}
+		check.unfinished(ctx)
 		h.fail(w, ctx, err)
 		return
 	}
@@ -295,16 +373,98 @@ func (h *webhookHandler) runDryRunAndComment(
 	// apply is half-written produces a diff against a state that never existed.
 	rep, err := reconcile(ctx, h.deps, repo, res, config.TriggerWebhook, true)
 	if err != nil {
+		check.unfinished(ctx)
 		h.fail(w, ctx, err)
 		return
 	}
-	body := formatDryRunComment(rep, h.deps.Language)
-	if _, err := upsertStickyComment(ctx, h.deps.Client, repo, prNumber, body); err != nil {
+	body := formatDryRunComment(rep, lang)
+	comment, err := upsertStickyComment(ctx, h.deps.Client, repo, pr.Number, body)
+	if err != nil {
 		// Comment failure shouldn't fail the webhook ack — log and
 		// return the report.
-		h.deps.Logger.Warn("sticky comment failed", "err", err, "repo", repo.String(), "pr", prNumber)
+		h.deps.Logger.Warn("sticky comment failed", "err", err, "repo", repo.String(), "pr", pr.Number)
 	}
+	conclusion, title := checkVerdict(rep, lang)
+	check.finish(ctx, conclusion, title, body, commentURL(comment))
 	writeJSON(w, http.StatusOK, rep)
+}
+
+// noSettingsChanges answers a pull request whose head changes no settings.
+// A sticky comment left by an earlier head that did is rewritten, so it
+// no longer shows a plan the pull request dropped.
+func (h *webhookHandler) noSettingsChanges(w http.ResponseWriter, ctx context.Context, repo config.Repo, pr prTarget) {
+	if pr.MayHaveComment {
+		lang := h.deps.Language
+		body := "## :white_check_mark: " + lang.Text(catalog.VerdictNoSettingsChanges) + "\n\n" +
+			lang.Text(catalog.CheckNoSettingsChangesDetail) + "\n"
+		if err := refreshStickyComment(ctx, h.deps.Client, repo, pr.Number, body); err != nil {
+			h.deps.Logger.Warn("sticky comment failed", "err", err, "repo", repo.String(), "pr", pr.Number)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "no settings changes"})
+}
+
+// commentURL is the page of a comment, or empty when none was written.
+func commentURL(c *ghclient.IssueComment) string {
+	if c == nil {
+		return ""
+	}
+	return c.HTMLURL
+}
+
+// handleCheckRun reviews the pull request again when someone re-runs the
+// repo-settings check. GitHub sends rerequested only to the App that
+// created the check run; other actions and other checks are acknowledged.
+func (h *webhookHandler) handleCheckRun(w http.ResponseWriter, ctx context.Context, repo config.Repo, p genericPayload, payload []byte) {
+	var ev github.CheckRunEvent
+	if err := json.Unmarshal(payload, &ev); err != nil {
+		h.writeError(w, ctx, http.StatusBadRequest, "payload_malformed", err)
+		return
+	}
+	if ev.GetAction() != "rerequested" {
+		writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "unhandled action"})
+		return
+	}
+	run := ev.GetCheckRun()
+	if run.GetName() != checkRunName {
+		writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "another check"})
+		return
+	}
+	h.rerun(w, ctx, repo, p, run.GetHeadSHA(), run.PullRequests)
+}
+
+// handleCheckSuite reviews the pull request again when someone re-runs
+// every check of the commit, which GitHub sends as the suite's rerequested
+// rather than one check_run per check.
+func (h *webhookHandler) handleCheckSuite(w http.ResponseWriter, ctx context.Context, repo config.Repo, p genericPayload, payload []byte) {
+	var ev github.CheckSuiteEvent
+	if err := json.Unmarshal(payload, &ev); err != nil {
+		h.writeError(w, ctx, http.StatusBadRequest, "payload_malformed", err)
+		return
+	}
+	if ev.GetAction() != "rerequested" {
+		writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "unhandled action"})
+		return
+	}
+	suite := ev.GetCheckSuite()
+	h.rerun(w, ctx, repo, p, suite.GetHeadSHA(), suite.PullRequests)
+}
+
+// rerun reviews headSHA again for the first of prs that merges into the
+// default branch, as its pull_request event would. GitHub lists no pull
+// request for a head pushed to a fork, so such a re-run is acknowledged.
+func (h *webhookHandler) rerun(w http.ResponseWriter, ctx context.Context, repo config.Repo, p genericPayload, headSHA string, prs []*github.PullRequest) {
+	defaultBranch := strings.TrimSpace(p.Repository.DefaultBranch)
+	for _, pr := range prs {
+		if defaultBranch == "" || pr.GetBase().GetRef() != defaultBranch || headSHA == "" {
+			continue
+		}
+		h.reviewPullRequest(w, ctx, repo, prTarget{
+			Number: pr.GetNumber(), HeadSHA: headSHA, IntoDefault: true, MayHaveComment: true,
+		}, reviewChanges)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "no pull request into the default branch"})
 }
 
 // commentError posts what failed, the catalog entry key, with err's text.

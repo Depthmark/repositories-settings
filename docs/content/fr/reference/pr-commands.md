@@ -11,7 +11,7 @@ slug au début d'une ligne de commentaire, suivi éventuellement d'un verbe :
 
 | Commentaire                   | Effet                                                               |
 | ----------------------------- | ------------------------------------------------------------------- |
-| `@repo-settings recheck`      | Lance une simulation sur la tête de la demande de tirage et rafraîchit le commentaire épinglé du diff. |
+| `@repo-settings recheck`      | Lance une simulation sur la tête de la demande de tirage et rafraîchit le commentaire épinglé du diff et la vérification `repo-settings`. |
 | `@repo-settings diff`         | Alias de `recheck`.                                                 |
 | `@repo-settings apply`        | Applique maintenant la configuration de la branche par défaut, pas celle de la demande de tirage : des paramètres non fusionnés n'échappent jamais à la revue. Le service demande à GitHub la permission du commentateur sur le dépôt ; `write`, `maintain` et `admin` appliquent, tandis que `read`, `triage` et une recherche échouée sont refusés. |
 | `@repo-settings help`         | Publie la liste des commandes. Se déclenche aussi quand un slug connu apparaît sur une ligne sans verbe. |

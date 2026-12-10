@@ -11,7 +11,7 @@ of a comment line, optionally followed by a verb:
 
 | Comment                       | Effect                                                              |
 | ----------------------------- | ------------------------------------------------------------------- |
-| `@repo-settings recheck`      | Dry-run the pull request's head and refresh the sticky diff comment. |
+| `@repo-settings recheck`      | Dry-run the pull request's head and refresh the sticky diff comment and the `repo-settings` check. |
 | `@repo-settings diff`         | Alias of `recheck`.                                                 |
 | `@repo-settings apply`        | Apply the default branch's configuration now, not the pull request's: unmerged settings never skip review. The service asks GitHub for the commenter's permission on the repository; `write`, `maintain` and `admin` apply, while `read`, `triage` and a failed lookup are refused. |
 | `@repo-settings help`         | Post the command list. Also fires when a known slug appears on a line with no verb. |
