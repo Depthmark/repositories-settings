@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.3](https://github.com/Depthmark/repositories-settings/compare/v0.0.2...v0.0.3) (2026-12-12)
+
+
+### Features
+
+* add check run inside Pull Request ([#32](https://github.com/Depthmark/repositories-settings/issues/32)) ([063ce09](https://github.com/Depthmark/repositories-settings/commit/063ce091e5313df4aa9374767da112460e502fa0))
+
 ## [0.0.2](https://github.com/Depthmark/repositories-settings/compare/v0.0.1...v0.0.2) (2026-12-08)
 
 
