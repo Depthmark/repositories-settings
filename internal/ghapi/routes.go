@@ -78,7 +78,11 @@ const (
 	RouteIssueComments   = "/repos/{owner}/{repo}/issues/{issue_number}/comments"
 	RouteIssueCommentsID = "/repos/{owner}/{repo}/issues/comments/{comment_id}"
 
-	RoutePullRequest = "/repos/{owner}/{repo}/pulls/{pull_number}"
+	RoutePullRequest      = "/repos/{owner}/{repo}/pulls/{pull_number}"
+	RoutePullRequestFiles = "/repos/{owner}/{repo}/pulls/{pull_number}/files"
+
+	RouteCheckRuns   = "/repos/{owner}/{repo}/check-runs"
+	RouteCheckRunsID = "/repos/{owner}/{repo}/check-runs/{check_run_id}"
 
 	RouteGraphQL = "/graphql"
 )
@@ -103,7 +107,8 @@ var AllRoutes = []string{
 	RouteCollaborators, RouteCollaboratorsUser, RouteCollaboratorPermission,
 	RouteBranchProtection, RouteBranchSignatures,
 	RouteIssueComments, RouteIssueCommentsID,
-	RoutePullRequest,
+	RoutePullRequest, RoutePullRequestFiles,
+	RouteCheckRuns, RouteCheckRunsID,
 	RouteGraphQL,
 }
 

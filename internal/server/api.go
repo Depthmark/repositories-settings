@@ -7,7 +7,6 @@ import (
 
 	"github.com/Depthmark/repositories-settings/internal/applier"
 	"github.com/Depthmark/repositories-settings/internal/config"
-	"github.com/Depthmark/repositories-settings/internal/diff"
 	"github.com/Depthmark/repositories-settings/internal/metrics"
 	"github.com/Depthmark/repositories-settings/internal/reconciler"
 )
@@ -123,13 +122,9 @@ func (h *checkHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conclusion := "success"
-	switch {
-	case anyLaneFailed(rep.Applied):
-		conclusion = "failure"
-	case anyActionableDiff(rep.Diffs):
-		conclusion = "neutral"
-	}
+	// The same verdict as the repo-settings check run, so the two never
+	// disagree on one head.
+	conclusion, _ := checkVerdict(rep, h.deps.Language)
 	metrics.PRCheckTotal.WithLabelValues(conclusion).Inc()
 	writeJSON(w, http.StatusOK, checkResponse{
 		Conclusion: conclusion,
@@ -141,15 +136,6 @@ func (h *checkHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func anyLaneFailed(rs []applier.Result) bool {
 	for _, r := range rs {
 		if !r.Success {
-			return true
-		}
-	}
-	return false
-}
-
-func anyActionableDiff(ds []diff.Diff) bool {
-	for _, d := range ds {
-		if d.Action != diff.Noop {
 			return true
 		}
 	}

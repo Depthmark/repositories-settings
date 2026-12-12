@@ -16,14 +16,16 @@ import (
 type IssueComment struct {
 	ID   int64
 	Body string
-	User struct {
+	// HTMLURL is the comment's page on GitHub, which a check run links to.
+	HTMLURL string
+	User    struct {
 		Login string
 		Type  string
 	}
 }
 
 func fromSDKComment(c *github.IssueComment) IssueComment {
-	out := IssueComment{ID: c.GetID(), Body: c.GetBody()}
+	out := IssueComment{ID: c.GetID(), Body: c.GetBody(), HTMLURL: c.GetHTMLURL()}
 	out.User.Login = c.GetUser().GetLogin()
 	out.User.Type = c.GetUser().GetType()
 	return out
@@ -64,10 +66,15 @@ func (c *Client) CreateIssueComment(ctx context.Context, repo config.Repo, numbe
 }
 
 // UpdateIssueComment edits a comment in place, so reruns refresh the one
-// sticky comment instead of stacking new ones.
-func (c *Client) UpdateIssueComment(ctx context.Context, repo config.Repo, commentID int64, body string) error {
-	_, _, err := c.gh.Issues.EditComment(
+// sticky comment instead of stacking new ones. It returns the comment as
+// GitHub now holds it.
+func (c *Client) UpdateIssueComment(ctx context.Context, repo config.Repo, commentID int64, body string) (*IssueComment, error) {
+	edited, _, err := c.gh.Issues.EditComment(
 		WithCall(ctx, PriorityPRCheck, repo.Owner, ghapi.RouteIssueCommentsID),
 		repo.Owner, repo.Name, commentID, &github.IssueComment{Body: github.Ptr(body)})
-	return err
+	if err != nil {
+		return nil, err
+	}
+	out := fromSDKComment(edited)
+	return &out, nil
 }

@@ -62,6 +62,20 @@ const (
 	HelpApply
 	HelpHelp
 
+	// The repo-settings check run on a pull request, then the sticky
+	// comment of a pull request that no longer changes settings.
+	CheckTitleNoSettingsChanges
+	CheckNoSettingsChangesDetail
+	CheckTitleSettingsMatch
+	CheckTitleChangesOnMerge
+	CheckTitleBlocked
+	CheckTitleInvalid
+	CheckTitleUnfinished
+	CheckUnfinishedDetail
+	CheckSummaryCut
+	CheckSummaryCutLink
+	VerdictNoSettingsChanges
+
 	// What to do about each /api error code.
 	HelpBodyMalformed
 	HelpRepositoryRequired
@@ -235,6 +249,51 @@ var entries = map[Key]map[Language]string{
 	HelpHelp: {
 		English: "`@%s help` — show this message.",
 		French:  "`@%s help` — affiche ce message.",
+	},
+
+	CheckTitleNoSettingsChanges: {
+		English: "No settings changes",
+		French:  "Aucun changement de paramètres",
+	},
+	CheckNoSettingsChangesDetail: {
+		English: "This pull request changes no file under `.github/settings/`, so repo-settings ran no dry run.",
+		French:  "Cette demande de tirage ne modifie aucun fichier sous `.github/settings/`, donc repo-settings n'a lancé aucune simulation.",
+	},
+	CheckTitleSettingsMatch: {
+		English: "Settings already match",
+		French:  "Les paramètres correspondent déjà",
+	},
+	CheckTitleChangesOnMerge: {
+		English: "%d change(s) apply on merge",
+		French:  "%d changement(s) s'appliqueront à la fusion",
+	},
+	CheckTitleBlocked: {
+		English: "Settings cannot apply",
+		French:  "Les paramètres ne peuvent pas s'appliquer",
+	},
+	CheckTitleInvalid: {
+		English: "Invalid settings",
+		French:  "Paramètres invalides",
+	},
+	CheckTitleUnfinished: {
+		English: "Dry run could not finish",
+		French:  "La simulation n'a pas pu se terminer",
+	},
+	CheckUnfinishedDetail: {
+		English: "repo-settings could not check this pull request (trace ID `%s`). Re-run this check, or comment `@%s recheck`.",
+		French:  "repo-settings n'a pas pu vérifier cette demande de tirage (identifiant de trace `%s`). Relancez cette vérification, ou commentez `@%s recheck`.",
+	},
+	CheckSummaryCut: {
+		English: "This report is cut at GitHub's size limit.",
+		French:  "Ce rapport est coupé à la limite de taille de GitHub.",
+	},
+	CheckSummaryCutLink: {
+		English: "Read it in full in the [pull request comment](%s).",
+		French:  "Lisez-le en entier dans le [commentaire de la demande de tirage](%s).",
+	},
+	VerdictNoSettingsChanges: {
+		English: "repo-settings — no settings changes",
+		French:  "repo-settings — aucun changement de paramètres",
 	},
 
 	HelpBodyMalformed: {

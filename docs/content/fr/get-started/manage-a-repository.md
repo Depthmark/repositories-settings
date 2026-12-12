@@ -11,9 +11,9 @@ partir de ses webhooks :
 1. Installez l'App sur le dépôt, ou sur chaque dépôt de l'organisation.
    Voir [Enregistrer l'App](../register-the-app/).
 2. Ouvrez une demande de tirage qui ajoute ou modifie `.github/settings/*.yml`.
-   L'App lance une simulation sur la tête de la demande de tirage et publie
+   L'App lance une simulation sur la tête de la demande de tirage, publie
    les changements prévus, ou les erreurs de validation, dans un commentaire
-   épinglé.
+   épinglé, et rend son verdict dans la vérification `repo-settings`.
 3. Fusionnez-la. La poussée vers la branche par défaut applique la
    configuration. Utilisez les [commandes de PR](../../reference/pr-commands/)
    pour rafraîchir le diff ou réappliquer sans nouveau commit.
@@ -55,6 +55,76 @@ et la simulation le montre.
 {{< /callout >}}
 
 [Fichiers de paramètres](../../reference/settings/) documente chaque fichier et chaque champ.
+
+## Exiger la vérification {#require-the-check}
+
+L'App publie une vérification, `repo-settings`, sur chaque demande de tirage
+vers la branche par défaut :
+
+| Conclusion | Quand |
+| ---------- | ----- |
+| `success`  | La demande de tirage ne modifie rien sous `.github/settings/`, ou ses paramètres correspondent déjà à GitHub |
+| `neutral`  | Ses paramètres appliquent des changements à la fusion |
+| `failure`  | Ses paramètres sont invalides, une section ne peut pas s'appliquer, la politique de l'organisation les refuse, ou la simulation n'a pas pu se terminer |
+
+Un ruleset qui exige la vérification laisse fusionner une demande de tirage
+sur `success` et `neutral`. Associez la vérification à l'ID de l'App, affiché
+sur la page de paramètres de l'App, pour qu'aucun workflow ni aucune autre
+App ne puisse la publier. GitHub accepte l'App comme source une fois qu'elle a
+publié la vérification : ouvrez d'abord une demande de tirage.
+
+Pour un dépôt, ajoutez le ruleset à `.github/settings/rulesets.yml`, à côté
+des rulesets que le fichier liste déjà :
+
+```yaml
+# .github/settings/rulesets.yml
+_version: 1
+rulesets:
+  - name: require-repo-settings
+    target: branch
+    enforcement: active
+    conditions:
+      ref_name:
+        include: ["~DEFAULT_BRANCH"]
+        exclude: []
+    rules:
+      - type: required_status_checks
+        parameters:
+          strict_required_status_checks_policy: false
+          required_status_checks:
+            - context: repo-settings
+              integration_id: 123456
+```
+
+Pour chaque dépôt d'une organisation, un propriétaire crée plutôt un ruleset
+d'organisation, qu'aucun dépôt ne peut retirer :
+
+```bash
+gh api orgs/ORG/rulesets --method POST --input - <<'EOF'
+{
+  "name": "require-repo-settings",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []},
+    "repository_name": {"include": ["~ALL"], "exclude": []}
+  },
+  "rules": [{
+    "type": "required_status_checks",
+    "parameters": {
+      "strict_required_status_checks_policy": false,
+      "required_status_checks": [{"context": "repo-settings", "integration_id": 123456}]
+    }
+  }]
+}
+EOF
+```
+
+{{< callout type="warning" >}}
+Ne ciblez que les dépôts où l'App est installée. Une demande de tirage d'un
+autre dépôt ciblé ne reçoit jamais la vérification, et ne peut donc pas
+fusionner.
+{{< /callout >}}
 
 ## Vérifier un fichier avant de le valider {#check-a-file}
 

@@ -12,6 +12,8 @@
     "push",
     "pull_request",
     "issue_comment",
+    "check_run",
+    "check_suite",
     "branch_protection_rule",
     "repository_ruleset",
     "member",
@@ -25,6 +27,7 @@
   "default_permissions": {
     "administration": "write",
     "actions": "write",
+    "checks": "write",
     "contents": "read",
     "deployments": "write",
     "environments": "write",

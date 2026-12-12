@@ -15,8 +15,10 @@ lists what changed.
 ## Triggers {#triggers}
 
 - **Webhooks**: push and merged-PR events drive a reconcile; PR `opened`/
-  `synchronize` runs a dry-run and updates a sticky PR comment with the
-  diff (or with validation errors when the YAML can't be parsed).
+  `synchronize` into the default branch runs a dry-run, updates a sticky
+  PR comment with the diff (or with validation errors when the YAML can't
+  be parsed), and reports the `repo-settings` check. A PR that changes
+  nothing under `.github/settings/` passes the check with no dry-run.
   Settings events sent when someone changes a setting outside the App
   start a [drift check](../drift/).
 - **PR comment commands**: mention the bot (`@repo-settings recheck`,

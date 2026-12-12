@@ -15,31 +15,42 @@ import (
 const stickyMarker = "<!-- repo-settings:sticky -->"
 
 // upsertStickyComment posts body as a PR comment, replacing the bot's
-// existing sticky comment if one is present. Returns the comment ID
-// that was written/updated.
+// existing sticky comment if one is present. Returns the comment as
+// GitHub now holds it, so a check run can link to it.
 func upsertStickyComment(
 	ctx context.Context,
 	cl *ghclient.Client,
 	repo config.Repo,
 	prNumber int,
 	body string,
-) (int64, error) {
+) (*ghclient.IssueComment, error) {
 	full := stickyMarker + "\n" + body
 	existing, err := findStickyComment(ctx, cl, repo, prNumber)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	if existing != nil {
-		if err := cl.UpdateIssueComment(ctx, repo, existing.ID, full); err != nil {
-			return 0, err
-		}
-		return existing.ID, nil
+		return cl.UpdateIssueComment(ctx, repo, existing.ID, full)
 	}
-	created, err := cl.CreateIssueComment(ctx, repo, prNumber, full)
-	if err != nil {
-		return 0, err
+	return cl.CreateIssueComment(ctx, repo, prNumber, full)
+}
+
+// refreshStickyComment rewrites the bot's sticky comment with body when
+// one exists, and posts nothing otherwise: a pull request that never had
+// a comment does not get one for saying nothing changed.
+func refreshStickyComment(
+	ctx context.Context,
+	cl *ghclient.Client,
+	repo config.Repo,
+	prNumber int,
+	body string,
+) error {
+	existing, err := findStickyComment(ctx, cl, repo, prNumber)
+	if err != nil || existing == nil {
+		return err
 	}
-	return created.ID, nil
+	_, err = cl.UpdateIssueComment(ctx, repo, existing.ID, stickyMarker+"\n"+body)
+	return err
 }
 
 // findStickyComment returns the bot's existing sticky comment on the

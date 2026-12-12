@@ -16,9 +16,12 @@ liste ce qui a changé.
 ## Déclencheurs {#triggers}
 
 - **Webhooks** : les événements de poussée et de PR fusionnée lancent une
-  réconciliation ; `opened`/`synchronize` sur une PR lance une simulation et
-  met à jour un commentaire épinglé de la PR avec le diff (ou avec les
-  erreurs de validation quand le YAML ne peut pas être analysé). Les
+  réconciliation ; `opened`/`synchronize` sur une PR vers la branche par
+  défaut lance une simulation, met à jour un commentaire épinglé de la PR
+  avec le diff (ou avec les erreurs de validation quand le YAML ne peut pas
+  être analysé), et publie la vérification `repo-settings`. Une PR qui ne
+  modifie rien sous `.github/settings/` passe la vérification sans
+  simulation. Les
   événements de paramètres envoyés quand quelqu'un modifie un paramètre hors
   de l'App lancent une [vérification de dérive](../drift/).
 - **Commandes en commentaire de PR** : mentionnez le bot
