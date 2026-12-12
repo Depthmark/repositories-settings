@@ -35,6 +35,14 @@ seulement le statut HTTP. `/api/validate` vérifie la structure des
 fichiers et les champs pris en charge ; il ne résout pas la politique de
 l'organisation et n'inspecte pas l'état réel de GitHub.
 
+Chaque fichier que `/api/validate` refuse liste ses problèmes deux fois.
+`issues` contient une ligne par problème, telle que le commentaire de la
+demande de tirage l'affiche. `problems` contient les mêmes problèmes sous
+forme d'objets : `code` nomme la règle enfreinte, comme `required`, `enum` ou
+`unique`, et reste stable ; `line` et `path` disent où, comme la ligne `4` et
+`teams[0].permission` ; `message` dit quoi faire. Les deux sont écrits dans la
+langue que choisit `Accept-Language`, que `Content-Language` nomme.
+
 ## Authentification de l'API {#api-authentication}
 
 Les routes `/api` privilégiées acceptent deux identifiants. `/api/validate`

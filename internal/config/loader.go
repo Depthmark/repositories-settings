@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 
 	"github.com/Depthmark/repositories-settings/internal/yamlstrict"
@@ -50,21 +52,21 @@ func loadSettingsDir(ctx context.Context, f FileFetcher, repo Repo, dir, ref str
 	go func() { wg.Wait(); close(results) }()
 
 	settings := &Settings{}
-	var loadErrs []error
+	loadErrs := map[string]error{}
 	for r := range results {
 		if errors.Is(r.err, ErrNotFound) {
 			continue
 		}
 		if r.err != nil {
-			loadErrs = append(loadErrs, fmt.Errorf("%s: %w", r.name, r.err))
+			loadErrs[r.name] = fmt.Errorf("%s: %w", r.name, r.err)
 			continue
 		}
 		if err := mergeFile(settings, r.name, r.content); err != nil {
-			loadErrs = append(loadErrs, err)
+			loadErrs[r.name] = err
 		}
 	}
-	if len(loadErrs) > 0 {
-		return nil, errors.Join(loadErrs...)
+	if err := joinByName(loadErrs); err != nil {
+		return nil, err
 	}
 	settings.Normalize()
 	return settings, nil
@@ -73,24 +75,35 @@ func loadSettingsDir(ctx context.Context, f FileFetcher, repo Repo, dir, ref str
 // LoadFromMap parses a name->content map (used by /api/validate and tests).
 func LoadFromMap(files map[string][]byte) (*Settings, error) {
 	settings := &Settings{}
-	var errs []error
+	errs := map[string]error{}
 	for name, content := range files {
 		if err := mergeFile(settings, name, content); err != nil {
-			errs = append(errs, err)
+			errs[name] = err
 		}
 	}
-	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
+	if err := joinByName(errs); err != nil {
+		return nil, err
 	}
 	settings.Normalize()
 	return settings, nil
 }
 
-// decodeFile is the shared body of every case in mergeFile: strict
-// YAML decode, schema validation, then fold the result into Settings.
-// Split out so each case reads as "which envelope, which validator,
-// where it lands" rather than eight lines of identical boilerplate.
-func decodeFile[F any](name string, raw []byte, validate func(*F) error, apply func(*F)) error {
+// joinByName joins each file's error in file name order, so the PR
+// comment lists files the same way on every run, or returns nil.
+func joinByName(errs map[string]error) error {
+	names := slices.Sorted(maps.Keys(errs))
+	joined := make([]error, len(names))
+	for i, name := range names {
+		joined[i] = errs[name]
+	}
+	return errors.Join(joined...)
+}
+
+// decodeFile is the shared body of every case in mergeFile: decode the
+// file against the rules its envelope declares (ADR 0006), then fold the
+// result into Settings. Split out so each case reads as "which envelope,
+// where it lands".
+func decodeFile[F any](name string, raw []byte, apply func(*F)) error {
 	var f F
 	if err := yamlstrict.Decode(raw, &f); err != nil {
 		if errors.Is(err, yamlstrict.ErrEmpty) {
@@ -100,21 +113,18 @@ func decodeFile[F any](name string, raw []byte, validate func(*F) error, apply f
 			// in it" — i.e. delete everything GitHub currently has.
 			return nil
 		}
-		return &ValidationError{File: name, Issues: yamlstrict.Issues(err)}
-	}
-	if err := validate(&f); err != nil {
-		return err
+		return fileError(name, err)
 	}
 	apply(&f)
 	return nil
 }
 
-// mergeFile decodes one file's YAML into the right envelope, validates
-// it, and folds it into settings.
+// mergeFile decodes one file's YAML into the right envelope, checking
+// it on the way, and folds it into settings.
 func mergeFile(settings *Settings, name string, raw []byte) error {
 	switch name {
 	case "repo.yml":
-		return decodeFile(name, raw, ValidateRepoFile, func(f *RepoFile) {
+		return decodeFile(name, raw, func(f *RepoFile) {
 			if f.Repository != nil {
 				settings.Repo = f.Repository
 			}
@@ -123,68 +133,65 @@ func mergeFile(settings *Settings, name string, raw []byte) error {
 			}
 		})
 	case "teams.yml":
-		return decodeFile(name, raw, ValidateTeamsFile, func(f *TeamsFile) {
+		return decodeFile(name, raw, func(f *TeamsFile) {
 			settings.Teams = &TeamsConfig{Teams: f.Teams}
 		})
 	case "rulesets.yml":
-		return decodeFile(name, raw, ValidateRulesetsFile, func(f *RulesetsFile) {
+		return decodeFile(name, raw, func(f *RulesetsFile) {
 			settings.Rulesets = &RulesetsConfig{Rulesets: f.Rulesets}
 		})
 	case "branches.yml":
-		return decodeFile(name, raw, ValidateBranchesFile, func(f *BranchesFile) {
+		return decodeFile(name, raw, func(f *BranchesFile) {
 			settings.Branches = &BranchesConfig{Branches: f.Branches}
 		})
 	case "environments.yml":
-		return decodeFile(name, raw, ValidateEnvironmentsFile, func(f *EnvironmentsFile) {
+		return decodeFile(name, raw, func(f *EnvironmentsFile) {
 			settings.Environments = &EnvironmentsConfig{Environments: f.Environments}
 		})
 	case "webhooks.yml":
-		return decodeFile(name, raw, ValidateWebhooksFile, func(f *WebhooksFile) {
+		return decodeFile(name, raw, func(f *WebhooksFile) {
 			settings.Webhooks = &WebhooksConfig{Webhooks: f.Webhooks}
 		})
 	case "autolinks.yml":
-		return decodeFile(name, raw, ValidateAutolinksFile, func(f *AutolinksFile) {
+		return decodeFile(name, raw, func(f *AutolinksFile) {
 			settings.Autolinks = &AutolinksConfig{Autolinks: f.Autolinks}
 		})
 	case "actions.yml":
-		return decodeFile(name, raw, ValidateActionsFile, func(f *ActionsFile) {
+		return decodeFile(name, raw, func(f *ActionsFile) {
 			ac := f.Actions
 			settings.Actions = &ac
 		})
 	case "security.yml":
-		return decodeFile(name, raw, ValidateSecurityFile, func(f *SecurityFile) {
+		return decodeFile(name, raw, func(f *SecurityFile) {
 			sc := f.Security
 			settings.Security = &sc
 		})
 	case "pages.yml":
-		return decodeFile(name, raw, ValidatePagesFile, func(f *PagesFile) {
+		return decodeFile(name, raw, func(f *PagesFile) {
 			pc := f.Pages
 			settings.Pages = &pc
 		})
 	case "secrets.yml":
-		return decodeFile(name, raw, ValidateSecretsFile, func(f *SecretsFile) {
+		return decodeFile(name, raw, func(f *SecretsFile) {
 			settings.Secrets = &SecretsConfig{RepositorySecrets: f.RepositorySecrets}
 		})
 	case "variables.yml":
-		return decodeFile(name, raw, ValidateVariablesFile, func(f *VariablesFile) {
+		return decodeFile(name, raw, func(f *VariablesFile) {
 			settings.Variables = &VariablesConfig{Variables: f.Variables}
 		})
 	case "deploy-keys.yml":
-		return decodeFile(name, raw, ValidateDeployKeysFile, func(f *DeployKeysFile) {
+		return decodeFile(name, raw, func(f *DeployKeysFile) {
 			settings.DeployKeys = &DeployKeysConfig{DeployKeys: f.DeployKeys}
 		})
 	case "custom-properties.yml":
-		return decodeFile(name, raw, ValidateCustomPropertiesFile, func(f *CustomPropertiesFile) {
+		return decodeFile(name, raw, func(f *CustomPropertiesFile) {
 			settings.CustomProperties = &CustomPropertiesConfig{Properties: f.CustomProperties}
 		})
 	case "collaborators.yml":
-		return decodeFile(name, raw, ValidateCollaboratorsFile, func(f *CollaboratorsFile) {
+		return decodeFile(name, raw, func(f *CollaboratorsFile) {
 			settings.Collaborators = &CollaboratorsConfig{Collaborators: f.Collaborators}
 		})
 	default:
-		return &ValidationError{
-			File:   name,
-			Issues: []string{fmt.Sprintf("unknown settings file %q — see .github/settings/ for the recognised names", name)},
-		}
+		return &ValidationError{File: name, Problems: []yamlstrict.Problem{{Code: CodeUnknownFile}}}
 	}
 }

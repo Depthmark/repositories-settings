@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Depthmark/repositories-settings/internal/yamlstrict"
 	"gopkg.in/yaml.v3"
 )
 
@@ -13,13 +14,14 @@ import (
 // refuses "true", 1 and maybe by line only. Every one of them is
 // refused with the file, the line and the field.
 func TestLoadFromMap_BranchBooleansAreTrueOrFalse(t *testing.T) {
-	const want = "branches.yml: line 4: branches[0].lock_branch: must be true or false"
+	want := yamlstrict.Problem{Code: yamlstrict.CodeBoolean, Line: 4, Path: "branches[0].lock_branch"}
 	for _, value := range []string{"yes", "on", `"yes"`, `"true"`, "1", "maybe"} {
 		_, err := LoadFromMap(map[string][]byte{
 			"branches.yml": []byte("_version: 1\nbranches:\n  - pattern: main\n    lock_branch: " + value + "\n"),
 		})
-		if err == nil || err.Error() != want {
-			t.Errorf("lock_branch: %s: got %v, want %q", value, err, want)
+		got := problemsIn(t, err, "branches.yml")
+		if len(got) != 1 || got[0].Code != want.Code || got[0].Line != want.Line || got[0].Path != want.Path {
+			t.Errorf("lock_branch: %s: got %+v, want one %s problem at line 4, %s", value, got, want.Code, want.Path)
 		}
 	}
 	for value, want := range map[string]bool{"true": true, "false": false} {
@@ -74,9 +76,16 @@ func TestLoadFromMap_EveryBooleanRefusesYes(t *testing.T) {
 			raw = []byte(strings.Replace(string(raw), boolMarker, "yes", 1))
 
 			_, err = LoadFromMap(map[string][]byte{name: raw})
-			var ve *ValidationError
-			if !asValidationError(err, &ve) || len(ve.Issues) != 1 || !strings.HasSuffix(ve.Issues[0], ": "+f.path+": must be true or false") {
-				t.Errorf("%s: %s: yes must be refused with its path, got %v\n%s", name, f.path, err, raw)
+			// The smallest document leaves required fields out, and those
+			// are reported too; exactly one problem is about the boolean.
+			var booleans []yamlstrict.Problem
+			for _, p := range problemsIn(t, err, name) {
+				if p.Code == yamlstrict.CodeBoolean {
+					booleans = append(booleans, p)
+				}
+			}
+			if len(booleans) != 1 || booleans[0].Path != f.path || booleans[0].Line == 0 {
+				t.Errorf("%s: %s: yes must be refused with its line and path, got %v\n%s", name, f.path, err, raw)
 			}
 		}
 	}
@@ -161,16 +170,12 @@ func TestLoadFromMap_ReportsEachWrongBooleanSeparately(t *testing.T) {
 	_, err := LoadFromMap(map[string][]byte{
 		"repo.yml": []byte("_version: 1\nrepository:\n  has_issues: yes\n  has_wiki: off\n  private: maybe\n"),
 	})
-	var ve *ValidationError
-	if !asValidationError(err, &ve) {
-		t.Fatalf("expected *ValidationError, got %T: %v", err, err)
-	}
 	want := []string{
-		"line 3: repository.has_issues: must be true or false",
-		"line 4: repository.has_wiki: must be true or false",
-		"line 5: repository.private: must be true or false",
+		"3 repository.has_issues boolean",
+		"4 repository.has_wiki boolean",
+		"5 repository.private boolean",
 	}
-	if !slices.Equal(ve.Issues, want) {
-		t.Fatalf("Issues = %#v, want %#v", ve.Issues, want)
+	if got := short(problemsIn(t, err, "repo.yml")); !slices.Equal(got, want) {
+		t.Fatalf("problems = %#v, want %#v", got, want)
 	}
 }

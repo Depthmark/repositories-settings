@@ -63,7 +63,9 @@ contraint rien.
 | `environments.production_min_reviewers` | entier | Par défaut `1` |
 
 `pattern` s'applique aux slugs d'équipe : `*` correspond à tout caractère
-sauf `/`, `**` à tout caractère, `?` à un seul, et la casse est ignorée.
+sauf `/`, `**` à tout caractère, `?` à un seul, et la casse est ignorée. Chaque
+`slug` de `teams.required_teams` et chaque `pattern` de
+`teams.permission_by_pattern` n'apparaît qu'une fois.
 
 `/api/validate` ne vérifie pas ce fichier : un fichier invalide arrête
 chaque réconciliation jusqu'à sa correction, alors fusionnez-le par une

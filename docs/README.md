@@ -57,6 +57,6 @@ under `docs/content/`, and this site mounts them at the commit `go.mod` pins.
 | `scripts/check-links.py` | An internal link or anchor that leads nowhere in the built site, Helm chart pages included |
 | `scripts/check-style.py` | An em or en dash in prose, a hype word such as "seamless", or generic filler such as "it is important to note" |
 
-The settings examples under `content/*/reference/settings/` must also pass
-`POST /api/validate`. Check a changed one against a local build before you
-open the pull request.
+The settings examples under `content/*/reference/settings/` must also load:
+`TestReferenceExamples_Load` in `internal/config` reads the first YAML block of
+every page, in both languages, and fails `make ci` on one the engine refuses.

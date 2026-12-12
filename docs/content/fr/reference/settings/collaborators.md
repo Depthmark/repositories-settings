@@ -23,7 +23,7 @@ collaborators:
 
 ## Champs {#fields}
 
-`collaborators` est une liste d'au moins un collaborateur.
+`collaborators` est une liste d'au moins un collaborateur, chacun avec son propre `username`.
 
 | Champ | Type | Valeurs |
 | ----- | ---- | ------- |

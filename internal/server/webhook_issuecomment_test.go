@@ -17,6 +17,7 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
 	"github.com/Depthmark/repositories-settings/internal/logger"
 	"github.com/Depthmark/repositories-settings/internal/reconciler"
+	"github.com/Depthmark/repositories-settings/internal/yamlstrict"
 )
 
 // ghStub is a flexible fake GitHub server: every recorded request
@@ -327,7 +328,9 @@ func TestWebhook_PullRequest_ConfigErrorPostsComment(t *testing.T) {
 	gh := newGHStub(t)
 	defer gh.close()
 	settings := func(_ context.Context, _ config.Repo, _ string) (*config.Resolution, error) {
-		return nil, &config.ValidationError{File: "teams.yml", Issues: []string{"missing required field 'slug'"}}
+		return nil, &config.ValidationError{File: "teams.yml", Problems: []yamlstrict.Problem{
+			{Code: yamlstrict.CodeRequired, Line: 3, Path: "teams[0].slug"},
+		}}
 	}
 	s := newServer(t, gh, settings)
 
@@ -381,7 +384,7 @@ func TestWebhook_IssueComment_HelpOnBareMention(t *testing.T) {
 // Sanity: ParseComment / IsConfigError are wired through the
 // flattenErrors helper for joined errors.
 func TestIsConfigError_HandlesJoinedErrors(t *testing.T) {
-	leaf := &config.ValidationError{File: "x.yml", Issues: []string{"oops"}}
+	leaf := &config.ValidationError{File: "x.yml", Problems: []yamlstrict.Problem{{Code: yamlstrict.CodeRequired, Path: "x"}}}
 	wrapped := errors.Join(errors.New("preamble"), leaf)
 	if !isConfigError(wrapped) {
 		t.Fatal("expected joined ValidationError to be detected")

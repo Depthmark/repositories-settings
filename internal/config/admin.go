@@ -40,8 +40,8 @@ type PolicyTeamPermissionByPattern struct {
 type PolicyTeams struct {
 	AllowRepoLevel      *bool                           `yaml:"allow_repo_level,omitempty" json:"allow_repo_level,omitempty"`
 	MaxPermission       *TeamPermission                 `yaml:"max_permission,omitempty" json:"max_permission,omitempty"`
-	RequiredTeams       []PolicyTeamConstraint          `yaml:"required_teams,omitempty" json:"required_teams,omitempty"`
-	PermissionByPattern []PolicyTeamPermissionByPattern `yaml:"permission_by_pattern,omitempty" json:"permission_by_pattern,omitempty"`
+	RequiredTeams       []PolicyTeamConstraint          `yaml:"required_teams,omitempty" json:"required_teams,omitempty" check:"unique=slug"`
+	PermissionByPattern []PolicyTeamPermissionByPattern `yaml:"permission_by_pattern,omitempty" json:"permission_by_pattern,omitempty" check:"unique=pattern"`
 }
 
 type PolicySecurity struct {

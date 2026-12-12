@@ -34,6 +34,14 @@ can return HTTP `200` with failed results: inspect `blocked` and
 structure and supported fields; it does not resolve org policy or inspect
 live GitHub state.
 
+Each file `/api/validate` refuses lists its problems twice. `issues` holds one
+line per problem, as the pull request comment shows it. `problems` holds the
+same problems as objects: `code` names the rule broken, such as `required`,
+`enum` or `unique`, and stays stable; `line` and `path` say where, such as
+line `4` and `teams[0].permission`; `message` says what to do. Both are
+written in the language `Accept-Language` picks, which `Content-Language`
+names.
+
 ## API authentication {#api-authentication}
 
 The privileged `/api` routes accept two credentials. `/api/validate` is
