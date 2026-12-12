@@ -23,7 +23,7 @@ collaborators:
 
 ## Fields {#fields}
 
-`collaborators` is a list of at least one collaborator.
+`collaborators` is a list of at least one collaborator, each with its own `username`.
 
 | Field | Type | Values |
 | ----- | ---- | ------ |

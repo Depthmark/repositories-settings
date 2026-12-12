@@ -3,7 +3,6 @@ package config
 import (
 	"context"
 	"errors"
-	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -113,8 +112,8 @@ func TestLoadAdmin_RejectsSuborgNameTraversal(t *testing.T) {
 			continue
 		}
 		var ve *ValidationError
-		if !errors.As(err, &ve) || !strings.Contains(err.Error(), "single path segment") {
-			t.Errorf("suborg name %q: want a path-segment validation error, got %v", name, err)
+		if !errors.As(err, &ve) || len(ve.Problems) != 1 || ve.Problems[0].Code != CodePathSegment || ve.Problems[0].Line != 3 {
+			t.Errorf("suborg name %q: want a path-segment problem at line 3, got %v", name, err)
 		}
 	}
 }

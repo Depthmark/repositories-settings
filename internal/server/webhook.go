@@ -364,7 +364,9 @@ func formatApplyReport(rep *reconciler.Report, lang catalog.Language) string {
 }
 
 // formatConfigErrors renders a friendly view of validation errors so
-// the contributor sees what to fix. errors.Join leaves are unwrapped.
+// the contributor sees what to fix: each issue with its line, its field
+// and the code of the rule it breaks, which /api/validate returns too.
+// errors.Join leaves are unwrapped.
 func formatConfigErrors(err error, lang catalog.Language) string {
 	var b strings.Builder
 	b.WriteString("## " + lang.Text(catalog.ConfigErrorTitle) + "\n\n")
@@ -373,8 +375,8 @@ func formatConfigErrors(err error, lang catalog.Language) string {
 		var ve *config.ValidationError
 		if errors.As(leaf, &ve) {
 			fmt.Fprintf(&b, "**`%s`**\n", ve.File)
-			for _, issue := range ve.Issues {
-				fmt.Fprintf(&b, "- %s\n", issue)
+			for _, p := range ve.Problems {
+				fmt.Fprintf(&b, "- %s (`%s`)\n", config.Issue(p, lang), p.Code)
 			}
 			b.WriteString("\n")
 			continue

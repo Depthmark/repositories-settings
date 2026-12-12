@@ -37,7 +37,7 @@ branches:
 
 ## Fields {#fields}
 
-`branches` is a list of at least one entry.
+`branches` is a list of at least one entry, each with its own `pattern`.
 
 | Field | Type | Values |
 | ----- | ---- | ------ |

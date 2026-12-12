@@ -62,7 +62,9 @@ Every section and field is optional. One you leave out does not constrain.
 | `environments.production_min_reviewers` | integer | Default `1` |
 
 `pattern` matches team slugs: `*` matches any characters except `/`, `**`
-matches any characters, `?` matches one, and case is ignored.
+matches any characters, `?` matches one, and case is ignored. Each `slug` of
+`teams.required_teams` and each `pattern` of `teams.permission_by_pattern`
+appears once.
 
 `/api/validate` does not check this file: an invalid one stops every
 reconcile until it is fixed, so merge it through a reviewed pull request.

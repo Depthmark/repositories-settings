@@ -23,7 +23,7 @@ variables:
 
 ## Fields {#fields}
 
-`variables` is a list of at least one variable.
+`variables` is a list of at least one variable, each with its own `name`.
 
 | Field | Type | Values |
 | ----- | ---- | ------ |

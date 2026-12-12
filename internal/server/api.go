@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Depthmark/repositories-settings/internal/applier"
+	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/config"
 	"github.com/Depthmark/repositories-settings/internal/diff"
 	"github.com/Depthmark/repositories-settings/internal/metrics"
@@ -178,14 +179,34 @@ type validateResponse struct {
 	Disabled []string `json:"disabled,omitempty"`
 }
 type validateFileOutcome struct {
-	File   string   `json:"file"`
-	Valid  bool     `json:"valid"`
+	File  string `json:"file"`
+	Valid bool   `json:"valid"`
+	// Issues holds one line per problem, with its line and field, in the
+	// language Accept-Language picks.
 	Issues []string `json:"issues,omitempty"`
+	// Problems holds the same problems, one object each, so a caller
+	// such as an agent skill reads the rule, line and field without
+	// parsing Issues.
+	Problems []validateProblem `json:"problems,omitempty"`
 	// Disabled lists the canonical resource keys this file configures
 	// that the operator has disabled. The file itself is structurally
 	// valid (Valid=true); the warning is "your YAML is fine but the
 	// service will ignore this section."
 	Disabled []string `json:"disabled,omitempty"`
+}
+
+// validateProblem is one rule a file breaks (ADR 0006).
+type validateProblem struct {
+	// Code names the rule, such as enum or unique; it is stable.
+	Code string `json:"code"`
+	// Line is where the value is, from 1; absent when the file gives none.
+	Line int `json:"line,omitempty"`
+	// Path is the field, such as teams[0].permission; absent for the
+	// whole file.
+	Path string `json:"path,omitempty"`
+	// Message says what is wrong and what to do, without the line and
+	// path.
+	Message string `json:"message"`
 }
 
 func (h *validateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -194,38 +215,34 @@ func (h *validateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, h.deps, errBodyMalformed, nil)
 		return
 	}
+	// The issues are written in one language: the first Accept-Language
+	// picks, so "en, fr" reads English.
+	lang := catalog.Negotiate(r.Header.Get("Accept-Language"), h.deps.Language)[0]
+	w.Header().Set("Content-Language", string(lang))
+	w.Header().Add("Vary", "Accept-Language")
+
 	out := validateResponse{Valid: true}
 	files := map[string][]byte{}
 	for _, f := range req.Files {
 		files[f.Name] = []byte(f.Content)
 	}
-	// LoadFromMap reports per-file errors via errors.Join.
+	// LoadFromMap joins one error per file; each leaf is a
+	// *config.ValidationError unless a file could not be read at all.
 	if _, err := config.LoadFromMap(files); err != nil {
 		out.Valid = false
-		// Try to attribute each issue to its file by inspecting
-		// errors.Join wrappers (each leaf is a *config.ValidationError).
-		var ve *config.ValidationError
-		var joined interface{ Unwrap() []error }
-		if errors.As(err, &joined) {
-			for _, leaf := range joined.Unwrap() {
-				if errors.As(leaf, &ve) {
-					out.Files = append(out.Files, validateFileOutcome{
-						File: ve.File, Valid: false, Issues: ve.Issues,
-					})
-				} else {
-					out.Files = append(out.Files, validateFileOutcome{
-						Valid: false, Issues: []string{leaf.Error()},
-					})
-				}
+		for _, leaf := range flattenErrors(err) {
+			var ve *config.ValidationError
+			if !errors.As(leaf, &ve) {
+				out.Files = append(out.Files, validateFileOutcome{Issues: []string{leaf.Error()}})
+				continue
 			}
-		} else if errors.As(err, &ve) {
-			out.Files = append(out.Files, validateFileOutcome{
-				File: ve.File, Valid: false, Issues: ve.Issues,
-			})
-		} else {
-			out.Files = append(out.Files, validateFileOutcome{
-				Valid: false, Issues: []string{err.Error()},
-			})
+			outcome := validateFileOutcome{File: ve.File, Issues: ve.Issues(lang)}
+			for _, p := range ve.Problems {
+				outcome.Problems = append(outcome.Problems, validateProblem{
+					Code: string(p.Code), Line: p.Line, Path: p.Path, Message: config.Message(p, lang),
+				})
+			}
+			out.Files = append(out.Files, outcome)
 		}
 	}
 	// Mark unmentioned files as valid.

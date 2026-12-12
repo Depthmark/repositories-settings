@@ -48,13 +48,13 @@ type Suborg struct {
 // SuborgIndexFile is the YAML at SuborgIndexPath.
 type SuborgIndexFile struct {
 	Version int           `yaml:"_version"`
-	Suborgs []SuborgEntry `yaml:"suborgs"`
+	Suborgs []SuborgEntry `yaml:"suborgs" check:"unique=name"`
 }
 
 // SuborgEntry names one suborg and the repositories it applies to. Its
 // settings are read from SuborgDirPrefix + Name.
 type SuborgEntry struct {
-	Name  string      `yaml:"name"`
+	Name  string      `yaml:"name" check:"required"`
 	Match SuborgMatch `yaml:"match"`
 }
 
@@ -107,9 +107,20 @@ func loadAdminPolicy(ctx context.Context, f FileFetcher, adminRepo Repo, ref str
 	}
 	var file PolicyFile
 	if err := yamlstrict.Decode(raw, &file); err != nil {
-		return AdminPolicy{}, &ValidationError{File: AdminPolicyPath, Issues: []string{err.Error()}}
+		return AdminPolicy{}, adminFileError(AdminPolicyPath, "policy", err)
 	}
 	return file.Policy, nil
+}
+
+// adminFileError is fileError for an admin repository file, where an
+// empty file is refused rather than read as absent: the org layer fails
+// closed, so emptying policy.yml cannot silently lift the policy. The
+// issue names key, the field the file exists to set.
+func adminFileError(file, key string, err error) error {
+	if errors.Is(err, yamlstrict.ErrEmpty) {
+		return &ValidationError{File: file, Problems: []yamlstrict.Problem{{Code: yamlstrict.CodeRequired, Path: key}}}
+	}
+	return fileError(file, err)
 }
 
 func loadSuborgs(ctx context.Context, f FileFetcher, adminRepo Repo, ref string) ([]Suborg, error) {
@@ -122,28 +133,34 @@ func loadSuborgs(ctx context.Context, f FileFetcher, adminRepo Repo, ref string)
 	}
 	var index SuborgIndexFile
 	if err := yamlstrict.Decode(raw, &index); err != nil {
-		return nil, &ValidationError{File: SuborgIndexPath, Issues: []string{err.Error()}}
+		return nil, adminFileError(SuborgIndexPath, "suborgs", err)
 	}
 
-	var issues []string
-	seen := make(map[string]bool, len(index.Suborgs))
+	// The tags refuse an empty name and an exact repeat. The checks below
+	// run on the trimmed name the folder path is built from, so a name
+	// padded with spaces cannot slip a traversal or a repeat past them.
+	var problems []yamlstrict.Problem
+	first := make(map[string]int, len(index.Suborgs))
 	out := make([]Suborg, 0, len(index.Suborgs))
 	for i, entry := range index.Suborgs {
 		name := strings.TrimSpace(entry.Name)
+		at := fmt.Sprintf("suborgs[%d].name", i)
+		line := yamlstrict.Line(raw, at)
 		switch {
 		case name == "":
-			issues = append(issues, fmt.Sprintf("suborgs[%d]: name is required", i))
+			problems = append(problems, problemAt(yamlstrict.CodeRequired, line, at))
 			continue
 		// The name becomes a path segment; a traversal in it would read
 		// files from outside the suborg tree.
 		case name != path.Base(name) || name == "." || name == "..":
-			issues = append(issues, fmt.Sprintf("suborgs[%d]: name %q must be a single path segment", i, entry.Name))
-			continue
-		case seen[name]:
-			issues = append(issues, fmt.Sprintf("suborgs[%d]: duplicate name %q", i, name))
+			problems = append(problems, problemAt(CodePathSegment, line, at, entry.Name))
 			continue
 		}
-		seen[name] = true
+		if firstLine, ok := first[name]; ok {
+			problems = append(problems, problemAt(yamlstrict.CodeUnique, line, at, name, itoa(firstLine), "suborgs", "name"))
+			continue
+		}
+		first[name] = line
 
 		settings, err := loadSettingsDir(ctx, f, adminRepo, SuborgDirPrefix+name+"/", ref)
 		if err != nil {
@@ -151,8 +168,8 @@ func loadSuborgs(ctx context.Context, f FileFetcher, adminRepo Repo, ref string)
 		}
 		out = append(out, Suborg{Name: name, Match: entry.Match, Settings: settings})
 	}
-	if len(issues) > 0 {
-		return nil, &ValidationError{File: SuborgIndexPath, Issues: issues}
+	if len(problems) > 0 {
+		return nil, &ValidationError{File: SuborgIndexPath, Problems: problems}
 	}
 	return out, nil
 }

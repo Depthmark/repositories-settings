@@ -74,6 +74,41 @@ const (
 	HelpInternalError
 	HelpMetricsUnauthenticated
 
+	// Where an issue in a settings file is, then what breaking each rule
+	// of a settings file means and what to do about it (ADR 0006). The
+	// value, the field path and the allowed values arrive as code spans.
+	IssueAtLineAndPath
+	IssueAtLine
+	IssueAtPath
+	IssueSyntax
+	IssueDocuments
+	IssueUnknownField
+	IssueDuplicateKey
+	IssueType
+	IssueTypeOneOf
+	IssueBoolean
+	IssueRequired
+	IssueEnum
+	IssueRangeBetween
+	IssueRangeMin
+	IssueRangeMax
+	IssueLength
+	IssuePattern
+	IssueMinItems
+	IssueMaxItems
+	IssueUnique
+	IssueURL
+	IssueURLHTTP
+	IssueContains
+	IssueUnsupported
+	IssueUnsupportedEnvironmentVariables
+	IssueUnsupportedEnvironmentSecrets
+	IssueUnsupportedBranchPolicies
+	IssueUnsupportedWebhookSecretRef
+	IssueUnsupportedDeployKeyRef
+	IssueUnknownFile
+	IssuePathSegment
+
 	// keyCount follows the last key, so a test can visit every one.
 	keyCount
 )
@@ -276,5 +311,121 @@ var entries = map[Key]map[Language]string{
 	HelpInternalError: {
 		English: "The server could not finish this request. Retry, and give the operator the `trace_id` if it fails again.",
 		French:  "Le serveur n'a pas pu terminer cette requête. Réessayez, et donnez le `trace_id` à l'opérateur si l'échec se répète.",
+	},
+
+	IssueAtLineAndPath: {English: "line %d: %s: %s", French: "ligne %d : %s : %s"},
+	IssueAtLine:        {English: "line %d: %s", French: "ligne %d : %s"},
+	IssueAtPath:        {English: "%s: %s", French: "%s : %s"},
+	IssueSyntax: {
+		English: "the YAML does not parse: %s. Fix its syntax.",
+		French:  "le YAML ne se lit pas : %s. Corrigez sa syntaxe.",
+	},
+	IssueDocuments: {
+		English: "the file holds more than one YAML document. Keep the first, and remove the `---` line that starts the next.",
+		French:  "le fichier contient plus d'un document YAML. Gardez le premier, et retirez la ligne `---` qui ouvre le suivant.",
+	},
+	IssueUnknownField: {
+		English: "is not a field this file accepts. Check its spelling in the settings reference, or remove it.",
+		French:  "n'est pas un champ que ce fichier accepte. Vérifiez son orthographe dans la référence des paramètres, ou retirez-le.",
+	},
+	IssueDuplicateKey: {
+		English: "is set twice in the same mapping, first on line %s. Keep one.",
+		French:  "est défini deux fois dans le même mappage, d'abord à la ligne %s. Gardez-en un.",
+	},
+	IssueType: {
+		English: "has type %s, where %s is expected.",
+		French:  "est de type %s, alors que le type %s est attendu.",
+	},
+	IssueTypeOneOf: {
+		English: "has type %s, where one of %s is expected.",
+		French:  "est de type %s, alors que l'un des types %s est attendu.",
+	},
+	IssueBoolean: {
+		English: "must be `true` or `false`, not %s.",
+		French:  "doit valoir `true` ou `false`, pas %s.",
+	},
+	IssueRequired: {
+		English: "is required and has no value. Set one.",
+		French:  "est obligatoire et n'a pas de valeur. Renseignez-en une.",
+	},
+	IssueEnum: {
+		English: "must be one of %s, not %s.",
+		French:  "doit valoir l'une de ces valeurs : %s, pas %s.",
+	},
+	IssueRangeBetween: {
+		English: "must be between %s and %s, not %s.",
+		French:  "doit être compris entre %s et %s, pas %s.",
+	},
+	IssueRangeMin: {
+		English: "must be at least %s, not %s.",
+		French:  "doit valoir au moins %s, pas %s.",
+	},
+	IssueRangeMax: {
+		English: "must be at most %s, not %s.",
+		French:  "doit valoir au plus %s, pas %s.",
+	},
+	IssueLength: {
+		English: "must be at most %s characters long, and it has %s.",
+		French:  "doit compter au plus %s caractères, et il en compte %s.",
+	},
+	IssuePattern: {
+		English: "must match the pattern %s, and %s does not.",
+		French:  "doit correspondre au motif %s, ce que %s ne fait pas.",
+	},
+	IssueMinItems: {
+		English: "needs at least %s entry(ies), and it has %s.",
+		French:  "doit contenir au moins %s entrée(s), et il en a %s.",
+	},
+	IssueMaxItems: {
+		English: "takes at most %s entry(ies), and it has %s.",
+		French:  "accepte au plus %s entrée(s), et il en a %s.",
+	},
+	IssueUnique: {
+		English: "repeats %s, already used on line %s. Each entry of %s needs its own %s.",
+		French:  "répète %s, déjà utilisé à la ligne %s. Chaque entrée de %s doit avoir son propre %s.",
+	},
+	IssueURL: {
+		English: "must be an absolute URL such as `https://example.com`, not %s.",
+		French:  "doit être une URL absolue comme `https://example.com`, pas %s.",
+	},
+	IssueURLHTTP: {
+		English: "must be an `http` or `https` URL, not %s.",
+		French:  "doit être une URL `http` ou `https`, pas %s.",
+	},
+	IssueContains: {
+		English: "must contain %s, and %s does not.",
+		French:  "doit contenir %s, ce que %s ne fait pas.",
+	},
+	IssueUnsupported: {
+		English: "is not supported yet: this service does not apply it. Remove the key.",
+		French:  "n'est pas encore pris en charge : ce service ne l'applique pas. Retirez la clé.",
+	},
+	IssueUnsupportedEnvironmentVariables: {
+		English: "is not supported yet: this service does not apply environment variables. Declare them in `variables.yml`, or remove the key.",
+		French:  "n'est pas encore pris en charge : ce service n'applique pas les variables d'environnement. Déclarez-les dans `variables.yml`, ou retirez la clé.",
+	},
+	IssueUnsupportedEnvironmentSecrets: {
+		English: "is not supported yet: this service does not apply environment secrets. Remove the key.",
+		French:  "n'est pas encore pris en charge : ce service n'applique pas les secrets d'environnement. Retirez la clé.",
+	},
+	IssueUnsupportedBranchPolicies: {
+		English: "is not supported yet: named branch policies are not applied. Set `custom_branch_policies` and add the patterns in the GitHub UI, or remove the key.",
+		French:  "n'est pas encore pris en charge : les politiques de branche nommées ne sont pas appliquées. Activez `custom_branch_policies` et ajoutez les motifs dans l'interface de GitHub, ou retirez la clé.",
+	},
+	IssueUnsupportedWebhookSecretRef: {
+		English: "is not supported yet: this service does not apply the webhook secret. Remove the key, or set the secret by hand.",
+		French:  "n'est pas encore pris en charge : ce service n'applique pas le secret du webhook. Retirez la clé, ou définissez le secret à la main.",
+	},
+	IssueUnsupportedDeployKeyRef: {
+		English: "is not supported yet: this service has no secret store to resolve a reference against. Put the public key in `key`, or add the key in the GitHub UI.",
+		French:  "n'est pas encore pris en charge : ce service n'a pas de coffre de secrets où résoudre une référence. Mettez la clé publique dans `key`, ou ajoutez la clé dans l'interface de GitHub.",
+	},
+	IssueUnknownFile: {
+		English: "This is not a settings file repo-settings reads. Rename it to a file the settings reference lists, or move it out of `.github/settings/`.",
+		French:  "Ce n'est pas un fichier de paramètres que repo-settings lit. Renommez-le comme un fichier de la référence des paramètres, ou sortez-le de `.github/settings/`.",
+	},
+	IssuePathSegment: {
+		English: "must be a single folder name, not %s, since it names the folder that holds this suborg's settings.",
+		French:  "doit être un seul nom de dossier, pas %s, car il nomme le dossier qui contient les paramètres de cette sous-organisation.",
 	},
 }

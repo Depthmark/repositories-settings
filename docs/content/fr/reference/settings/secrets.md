@@ -16,8 +16,8 @@ les valeurs viennent d'un magasin distinct.
   fournie, pas une erreur.
 
 {{< callout type="warning" >}}
-`repository_secrets: []` supprime tous les secrets du dépôt. Pour laisser les
-secrets tranquilles, supprimez plutôt le fichier.
+`repository_secrets: []` est refusé, car une liste sans nom supprimerait tous
+les secrets du dépôt. Pour laisser les secrets tranquilles, supprimez plutôt le fichier.
 {{< /callout >}}
 
 ## Exemple {#example}
@@ -30,6 +30,8 @@ repository_secrets:
 ```
 
 ## Champs {#fields}
+
+`repository_secrets` est une liste d'au moins un secret, chacun avec son propre `name`.
 
 | Champ | Type | Valeurs |
 | ----- | ---- | ------- |

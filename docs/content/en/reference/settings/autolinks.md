@@ -20,12 +20,12 @@ autolinks:
 
 ## Fields {#fields}
 
-`autolinks` is a list of at least one autolink.
+`autolinks` is a list of at least one autolink, each with its own `key_prefix`.
 
 | Field | Type | Values |
 | ----- | ---- | ------ |
 | `key_prefix` | string, required | The prefix GitHub looks for, such as `JIRA-` |
-| `url_template` | string, required | The link, with `<num>` where the reference goes |
+| `url_template` | string, required | The link, with `<num>` where the reference goes; a template without `<num>` is refused |
 | `is_alphanumeric` | boolean | Accept letters as well as digits after the prefix |
 
 GitHub sends no event when an autolink changes, so one edited outside the

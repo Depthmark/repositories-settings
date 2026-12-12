@@ -24,7 +24,7 @@ teams:
 
 ## Champs {#fields}
 
-`teams` est une liste d'au moins une équipe.
+`teams` est une liste d'au moins une équipe, chacune avec son propre `slug`.
 
 | Champ | Type | Valeurs |
 | ----- | ---- | ------- |

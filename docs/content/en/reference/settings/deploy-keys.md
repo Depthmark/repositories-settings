@@ -25,7 +25,7 @@ deploy_keys:
 
 ## Fields {#fields}
 
-`deploy_keys` is a list of at least one key.
+`deploy_keys` is a list of at least one key, each with its own `title`.
 
 | Field | Type | Values |
 | ----- | ---- | ------ |

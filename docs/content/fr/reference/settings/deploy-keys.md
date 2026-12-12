@@ -27,7 +27,7 @@ deploy_keys:
 
 ## Champs {#fields}
 
-`deploy_keys` est une liste d'au moins une clé.
+`deploy_keys` est une liste d'au moins une clé, chacune avec son propre `title`.
 
 | Champ | Type | Valeurs |
 | ----- | ---- | ------- |

@@ -14,8 +14,8 @@ values come from a separate store.
   is the normal state until the value is provisioned, not an error.
 
 {{< callout type="warning" >}}
-`repository_secrets: []` deletes every repository secret. To leave secrets alone,
-delete the file instead.
+`repository_secrets: []` is refused, since a list of no names would delete every
+repository secret. To leave secrets alone, delete the file instead.
 {{< /callout >}}
 
 ## Example {#example}
@@ -28,6 +28,8 @@ repository_secrets:
 ```
 
 ## Fields {#fields}
+
+`repository_secrets` is a list of at least one secret, each with its own `name`.
 
 | Field | Type | Values |
 | ----- | ---- | ------ |

@@ -80,8 +80,9 @@ documents all 15 files.
   under every repository and refuses a configuration its policy forbids.
 - **Drift reported, never reverted.** A change made outside the App is
   logged and counted within a minute; correcting it stays a merge.
-- **Strict YAML, English and French.** A misspelt key is an error naming its
-  line, and the bot answers in the language the deployment picks.
+- **Strict YAML, English and French.** Every rule a settings file breaks, from
+  a misspelt key to two entries with the same key, is reported at once with its
+  line, its field and a stable code, in the language the deployment picks.
 
 ## Documentation
 
