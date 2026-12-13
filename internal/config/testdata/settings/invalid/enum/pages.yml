@@ -1,0 +1,5 @@
+_version: 1
+pages:
+  source:
+    branch: main
+    path: /src

@@ -1,0 +1,85 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/pages.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "pages.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/pages/",
+  "properties": {
+    "_version": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "pages": {
+      "additionalProperties": false,
+      "properties": {
+        "build_type": {
+          "enum": [
+            "legacy",
+            "workflow",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cname": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "https_enforced": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "source": {
+          "additionalProperties": false,
+          "properties": {
+            "branch": {
+              "minLength": 1,
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "path": {
+              "enum": [
+                "/",
+                "/docs"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "branch",
+            "path"
+          ],
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "_version"
+  ],
+  "title": "pages.yml",
+  "type": [
+    "object",
+    "null"
+  ]
+}

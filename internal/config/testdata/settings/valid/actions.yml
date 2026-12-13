@@ -1,0 +1,9 @@
+_version: 1
+actions:
+  enabled: true
+  allowed_actions: selected
+  github_owned_allowed: true
+  verified_allowed: false
+  patterns_allowed: ["octo-org/*", "actions/checkout@v4"]
+  default_workflow_permissions: read
+  can_approve_pull_request_reviews: false

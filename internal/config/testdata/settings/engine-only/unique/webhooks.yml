@@ -1,0 +1,6 @@
+# engine-only: JSON Schema 2020-12 has no keyword for list entries that must not share a key's value.
+_version: 1
+webhooks:
+  - url: https://h/x
+  - url: https://h/x
+    active: false

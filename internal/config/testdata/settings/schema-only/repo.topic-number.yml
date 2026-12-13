@@ -1,0 +1,3 @@
+# schema-only: the engine keeps the text 2024, which matches the topic pattern; the schema asks for a string.
+_version: 1
+topics: [2024]

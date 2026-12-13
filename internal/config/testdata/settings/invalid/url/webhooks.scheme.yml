@@ -1,0 +1,3 @@
+_version: 1
+webhooks:
+  - url: ftp://hooks.example.com/x

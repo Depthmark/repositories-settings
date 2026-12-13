@@ -1,0 +1,86 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/suborgs.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "suborgs.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/suborgs/",
+  "properties": {
+    "_version": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "suborgs": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "match": {
+            "additionalProperties": false,
+            "properties": {
+              "custom_properties": {
+                "additionalProperties": {},
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "repos": {
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "teams": {
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "name": {
+            "minLength": 1,
+            "not": {
+              "pattern": "^[\t\n\u000b\f\r    - \u2028\u2029  　]*\\.\\.?[\t\n\u000b\f\r    - \u2028\u2029  　]*$",
+              "type": "string"
+            },
+            "pattern": "^[^/]*[^/\t\n\u000b\f\r    - \u2028\u2029  　][^/]*$",
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "title": "suborgs.yml",
+  "type": "object"
+}

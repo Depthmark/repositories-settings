@@ -1,0 +1,56 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/collaborators.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "collaborators.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/collaborators/",
+  "properties": {
+    "_version": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "collaborators": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "permission": {
+            "enum": [
+              "pull",
+              "triage",
+              "push",
+              "maintain",
+              "admin"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "username": {
+            "minLength": 1,
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "required": [
+          "username",
+          "permission"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_version",
+    "collaborators"
+  ],
+  "title": "collaborators.yml",
+  "type": [
+    "object",
+    "null"
+  ]
+}

@@ -1,0 +1,8 @@
+_version: 1
+pages:
+  build_type: legacy
+  source:
+    branch: gh-pages
+    path: /docs
+  cname: docs.example.com
+  https_enforced: true

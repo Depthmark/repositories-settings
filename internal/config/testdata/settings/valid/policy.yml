@@ -1,0 +1,25 @@
+_version: 1
+policy:
+  repo:
+    allowed_overrides: [description, homepage, topics]
+    locked: [visibility]
+  rulesets:
+    allow_repo_level: true
+    min_required_approvers: 2
+  teams:
+    allow_repo_level: false
+    max_permission: maintain
+    required_teams:
+      - slug: security
+        min_permission: pull
+    permission_by_pattern:
+      - pattern: "payments-*"
+        allowed_permissions: [pull, push]
+  security:
+    locked: true
+  actions:
+    allow_repo_level: true
+  environments:
+    allow_repo_level: true
+    production_requires_reviewers: true
+    production_min_reviewers: 1

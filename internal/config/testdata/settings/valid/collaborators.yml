@@ -1,0 +1,6 @@
+_version: 1
+collaborators:
+  - username: octocat
+    permission: admin
+  - username: hubot
+    permission: push

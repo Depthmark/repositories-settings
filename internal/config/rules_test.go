@@ -12,12 +12,6 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/yamlstrict"
 )
 
-// adminEnvelopes are what the admin repository's own files decode into.
-var adminEnvelopes = map[string]reflect.Type{
-	"policy.yml":  reflect.TypeFor[PolicyFile](),
-	"suborgs.yml": reflect.TypeFor[SuborgIndexFile](),
-}
-
 // Every check tag of every envelope is one the walk can read, and every
 // list of structs says whether its entries share a key (ADR 0006). The
 // probes in yamlstrict's TestLint_RefusesMalformedTags show this test

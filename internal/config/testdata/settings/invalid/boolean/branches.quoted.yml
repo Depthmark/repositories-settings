@@ -1,0 +1,4 @@
+_version: 1
+branches:
+  - pattern: main
+    lock_branch: "true"

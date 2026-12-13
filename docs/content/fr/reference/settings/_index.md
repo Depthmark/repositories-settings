@@ -68,6 +68,9 @@ quand chaque fichier est valide, `422` avec chaque problème sinon. Il ne
 vérifie ni `policy.yml` ni `suborgs.yml`, ne résout pas la politique de
 l'organisation et ne lit pas l'état réel.
 
+Pour voir les mêmes problèmes pendant la saisie, reliez le fichier à son
+schéma JSON : [Valider dans votre éditeur](../../get-started/validate-in-your-editor/).
+
 ## Fichiers {#files}
 
 | Fichier | Gère | Les éléments de liste sont associés par |

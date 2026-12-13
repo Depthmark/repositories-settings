@@ -1,0 +1,4 @@
+# schema-only: url.Parse takes a space in a path; the schema takes only RFC 3986 characters.
+_version: 1
+webhooks:
+  - url: https://hooks.example.com/a b

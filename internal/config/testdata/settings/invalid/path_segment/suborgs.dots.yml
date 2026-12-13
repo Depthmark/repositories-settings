@@ -1,0 +1,5 @@
+_version: 1
+suborgs:
+  - name: " .. "
+    match:
+      repos: ["*"]

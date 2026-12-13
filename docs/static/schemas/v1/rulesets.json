@@ -1,0 +1,163 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/rulesets.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "rulesets.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/rulesets/",
+  "properties": {
+    "_version": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "rulesets": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "bypass_actors": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "actor_id": {},
+                "actor_type": {
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "bypass_mode": {
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                }
+              },
+              "required": [
+                "actor_type",
+                "bypass_mode"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "conditions": {
+            "additionalProperties": false,
+            "properties": {
+              "ref_name": {
+                "additionalProperties": false,
+                "properties": {
+                  "exclude": {
+                    "items": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "include": {
+                    "items": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "enforcement": {
+            "enum": [
+              "active",
+              "disabled",
+              "evaluate"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "parameters": {
+                  "additionalProperties": {},
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "target": {
+            "enum": [
+              "branch",
+              "tag"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "target",
+          "enforcement",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_version",
+    "rulesets"
+  ],
+  "title": "rulesets.yml",
+  "type": [
+    "object",
+    "null"
+  ]
+}

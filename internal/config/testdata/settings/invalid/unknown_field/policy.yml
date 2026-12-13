@@ -1,0 +1,4 @@
+_version: 1
+policy:
+  teams:
+    max_perm: admin

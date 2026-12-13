@@ -1,0 +1,91 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/actions.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "actions.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/actions/",
+  "properties": {
+    "_version": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "actions": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_actions": {
+          "enum": [
+            "all",
+            "local_only",
+            "selected",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "can_approve_pull_request_reviews": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "default_workflow_permissions": {
+          "enum": [
+            "read",
+            "write",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "github_owned_allowed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "patterns_allowed": {
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "verified_allowed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "_version"
+  ],
+  "title": "actions.yml",
+  "type": [
+    "object",
+    "null"
+  ]
+}

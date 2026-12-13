@@ -1,0 +1,4 @@
+_version: 1
+webhooks:
+  - url: https://h/x
+    secret_ref: s

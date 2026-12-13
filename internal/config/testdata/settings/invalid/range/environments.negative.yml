@@ -1,0 +1,4 @@
+_version: 1
+environments:
+  - name: prod
+    wait_timer: -1

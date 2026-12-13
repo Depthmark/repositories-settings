@@ -1,0 +1,209 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/branches.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "branches.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/branches/",
+  "properties": {
+    "_version": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "branches": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_deletions": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "allow_force_pushes": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "allow_fork_syncing": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "block_creations": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "enforce_admins": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lock_branch": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pattern": {
+            "minLength": 1,
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "required_conversation_resolution": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "required_linear_history": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "required_pull_request_reviews": {
+            "additionalProperties": false,
+            "properties": {
+              "dismiss_stale_reviews": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "require_code_owner_reviews": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "require_last_push_approval": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "required_approving_review_count": {
+                "maximum": 6,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "required_signatures": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "required_status_checks": {
+            "additionalProperties": false,
+            "properties": {
+              "contexts": {
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "strict": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "restrictions": {
+            "additionalProperties": false,
+            "properties": {
+              "apps": {
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "teams": {
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "users": {
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_version",
+    "branches"
+  ],
+  "title": "branches.yml",
+  "type": [
+    "object",
+    "null"
+  ]
+}

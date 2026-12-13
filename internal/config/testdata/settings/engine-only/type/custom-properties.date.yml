@@ -1,0 +1,4 @@
+# engine-only: yaml.v3 reads an unquoted date as a timestamp, while YAML 1.2 tools read a string. Quote it.
+_version: 1
+custom_properties:
+  launched: 2024-01-01

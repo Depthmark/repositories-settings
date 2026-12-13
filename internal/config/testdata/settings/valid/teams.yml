@@ -1,0 +1,8 @@
+_version: 1
+teams:
+  - slug: payments-maintainers
+    permission: maintain
+  - slug: 42
+    permission: triage
+  - slug: payments
+    permission: push

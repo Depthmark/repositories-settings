@@ -1,0 +1,222 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/policy.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "policy.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/policy/",
+  "properties": {
+    "_version": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "policy": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_repo_level": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "environments": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_repo_level": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "production_min_reviewers": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "production_requires_reviewers": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "repo": {
+          "additionalProperties": false,
+          "properties": {
+            "allowed_overrides": {
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "locked": {
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "rulesets": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_repo_level": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "min_required_approvers": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "security": {
+          "additionalProperties": false,
+          "properties": {
+            "locked": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "teams": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_repo_level": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "max_permission": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            },
+            "permission_by_pattern": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "allowed_permissions": {
+                    "items": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "pattern": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "required_teams": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "min_permission": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "slug": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "title": "policy.yml",
+  "type": "object"
+}

@@ -13,7 +13,7 @@ pull request that does.
 | `content/fr/` | The French pages, one for each English page, at the same path |
 | `hugo.yaml` | Site configuration and the top menu |
 | `i18n/` | Labels the theme shows, per language |
-| `static/` | The logo and its dark-theme variant under `images/`, and the favicon set that replaces Hextra's |
+| `static/` | The logo and its dark-theme variant under `images/`, the favicon set that replaces Hextra's, and the settings files' JSON Schemas under `schemas/v1/`, which `make schemas` writes |
 | `assets/css/custom.css` | The Depthmark accent colour and the logo's responsive size |
 | `scripts/` | The checks `make docs-check` runs |
 | `.hugo-version` | The Hugo version CI builds with |
@@ -56,6 +56,7 @@ under `docs/content/`, and this site mounts them at the commit `go.mod` pins.
 | `scripts/check-translations.py` | A page without its translation or `translationKey`, a different heading count, or a French page under 75 % of the English word count |
 | `scripts/check-links.py` | An internal link or anchor that leads nowhere in the built site, Helm chart pages included |
 | `scripts/check-style.py` | An em or en dash in prose, a hype word such as "seamless", or generic filler such as "it is important to note" |
+| `scripts/check-fields.py` | A settings reference table that lists a field its file's JSON Schema lacks, misses one it has, or lists one not supported yet |
 
 The settings examples under `content/*/reference/settings/` must also load:
 `TestReferenceExamples_Load` in `internal/config` reads the first YAML block of
