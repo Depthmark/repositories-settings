@@ -14,6 +14,7 @@ import (
 
 	"github.com/Depthmark/repositories-settings/internal/catalog"
 	"github.com/Depthmark/repositories-settings/internal/config"
+	"github.com/Depthmark/repositories-settings/internal/yamlstrict"
 )
 
 // checkWrite is one check run write the fake GitHub received.
@@ -74,7 +75,7 @@ func describedAs(desc string, refs *[]string) func(context.Context, config.Repo,
 // in progress first, then completed with the dry run's verdict.
 func TestWebhook_PullRequest_ReportsTheCheckRun(t *testing.T) {
 	invalid := func(_ context.Context, _ config.Repo, _ string) (*config.Resolution, error) {
-		return nil, &config.ValidationError{File: "teams.yml", Issues: []string{"missing required field 'slug'"}}
+		return nil, &config.ValidationError{File: "teams.yml", Problems: []yamlstrict.Problem{{Code: yamlstrict.CodeRequired, Line: 3, Path: "teams[0].slug"}}}
 	}
 	unreachable := func(_ context.Context, _ config.Repo, _ string) (*config.Resolution, error) {
 		return nil, errors.New("contents API unreachable")
