@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.0](https://github.com/Depthmark/repositories-settings/compare/v0.0.2...v0.1.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* check settings files against rules declared on their types ([#35](https://github.com/Depthmark/repositories-settings/issues/35))
+
+### Features
+
+* add check run inside Pull Request ([#32](https://github.com/Depthmark/repositories-settings/issues/32)) ([063ce09](https://github.com/Depthmark/repositories-settings/commit/063ce091e5313df4aa9374767da112460e502fa0))
+* add schema validation for setting file ([#39](https://github.com/Depthmark/repositories-settings/issues/39)) ([1168d26](https://github.com/Depthmark/repositories-settings/commit/1168d26305bc48875643330ded5ce9a29b9c8be9))
+* check settings files against rules declared on their types ([#35](https://github.com/Depthmark/repositories-settings/issues/35)) ([83882a6](https://github.com/Depthmark/repositories-settings/commit/83882a649c336dbc7775eb7dfefbc221903fb06c))
+
+
+### Bug Fixes
+
+* read a settings file holding only a null document as empty. ([#37](https://github.com/Depthmark/repositories-settings/issues/37)) ([05cd7ee](https://github.com/Depthmark/repositories-settings/commit/05cd7eea9e2704fffde76b1a1f72b1758e8116ac))
+* yaml validation error on Issues ([#38](https://github.com/Depthmark/repositories-settings/issues/38)) ([18465d9](https://github.com/Depthmark/repositories-settings/commit/18465d9a3900d355472ec1c3cb9bc48c6a95bff0))
+
 ## [0.0.2](https://github.com/Depthmark/repositories-settings/compare/v0.0.1...v0.0.2) (2026-12-08)
 
 
