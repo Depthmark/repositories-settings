@@ -1,0 +1,65 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/deploy-keys.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "deploy-keys.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/deploy-keys/",
+  "properties": {
+    "_version": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "deploy_keys": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "minLength": 1,
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "key_ref": {
+            "enum": [
+              null,
+              ""
+            ]
+          },
+          "read_only": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "title": {
+            "minLength": 1,
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "key"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_version",
+    "deploy_keys"
+  ],
+  "title": "deploy-keys.yml",
+  "type": [
+    "object",
+    "null"
+  ]
+}

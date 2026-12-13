@@ -1,0 +1,4 @@
+_version: 1
+autolinks:
+  - key_prefix: JIRA-
+    url_template: https://jira.example.com/browse/

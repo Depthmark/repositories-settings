@@ -1,5 +1,7 @@
 package config
 
+import "reflect"
+
 // File envelopes — what each YAML file under .github/settings/ looks like.
 // Loader reads into one of these per filename, then folds the inner config
 // into Settings.
@@ -100,4 +102,31 @@ var FileNames = []string{
 	"deploy-keys.yml",
 	"custom-properties.yml",
 	"collaborators.yml",
+}
+
+// envelopes maps each file of FileNames to the envelope mergeFile decodes
+// it into. The schema generator and the tests read it; mergeFile names
+// the same types in its switch.
+var envelopes = map[string]reflect.Type{
+	"repo.yml":              reflect.TypeFor[RepoFile](),
+	"teams.yml":             reflect.TypeFor[TeamsFile](),
+	"rulesets.yml":          reflect.TypeFor[RulesetsFile](),
+	"branches.yml":          reflect.TypeFor[BranchesFile](),
+	"environments.yml":      reflect.TypeFor[EnvironmentsFile](),
+	"webhooks.yml":          reflect.TypeFor[WebhooksFile](),
+	"autolinks.yml":         reflect.TypeFor[AutolinksFile](),
+	"actions.yml":           reflect.TypeFor[ActionsFile](),
+	"security.yml":          reflect.TypeFor[SecurityFile](),
+	"pages.yml":             reflect.TypeFor[PagesFile](),
+	"secrets.yml":           reflect.TypeFor[SecretsFile](),
+	"variables.yml":         reflect.TypeFor[VariablesFile](),
+	"deploy-keys.yml":       reflect.TypeFor[DeployKeysFile](),
+	"custom-properties.yml": reflect.TypeFor[CustomPropertiesFile](),
+	"collaborators.yml":     reflect.TypeFor[CollaboratorsFile](),
+}
+
+// adminEnvelopes are what the admin repository's own files decode into.
+var adminEnvelopes = map[string]reflect.Type{
+	"policy.yml":  reflect.TypeFor[PolicyFile](),
+	"suborgs.yml": reflect.TypeFor[SuborgIndexFile](),
 }

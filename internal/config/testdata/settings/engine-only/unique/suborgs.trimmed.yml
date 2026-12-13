@@ -1,0 +1,9 @@
+# engine-only: the engine compares suborg names once trimmed, which no JSON Schema keyword does.
+_version: 1
+suborgs:
+  - name: a
+    match:
+      repos: ["*"]
+  - name: " a "
+    match:
+      repos: ["x"]

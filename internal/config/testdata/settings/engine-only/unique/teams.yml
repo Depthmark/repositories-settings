@@ -1,0 +1,7 @@
+# engine-only: JSON Schema 2020-12 has no keyword for list entries that must not share a key's value.
+_version: 1
+teams:
+  - slug: a
+    permission: push
+  - slug: a
+    permission: pull

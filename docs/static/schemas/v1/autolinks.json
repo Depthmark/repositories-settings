@@ -1,0 +1,56 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/autolinks.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "autolinks.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/autolinks/",
+  "properties": {
+    "_version": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "autolinks": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "is_alphanumeric": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key_prefix": {
+            "minLength": 1,
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "url_template": {
+            "minLength": 1,
+            "pattern": "<num>",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_prefix",
+          "url_template"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_version",
+    "autolinks"
+  ],
+  "title": "autolinks.yml",
+  "type": [
+    "object",
+    "null"
+  ]
+}

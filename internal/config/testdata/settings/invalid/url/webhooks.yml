@@ -1,0 +1,3 @@
+_version: 1
+webhooks:
+  - url: example.com/hook

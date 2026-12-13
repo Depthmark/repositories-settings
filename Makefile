@@ -1,5 +1,6 @@
 .PHONY: build test test-race coverage lint vet fmt fmt-check vuln-check docker docker-load ci clean \
-        docs-serve docs-build docs-check docs-links docs-style docs-translations docs-hugo-version \
+        schemas schemas-check \
+        docs-serve docs-build docs-check docs-links docs-style docs-fields docs-translations docs-hugo-version \
         docs-satellites
 
 # ─── Build ───────────────────────────────────────────────────────────────────
@@ -51,6 +52,18 @@ docker-load:
 # ─── CI (local) ──────────────────────────────────────────────────────────────
 
 ci: vet fmt-check lint test-race build
+
+# ─── Schemas ─────────────────────────────────────────────────────────────────
+
+# Write docs/static/schemas/v1/ from the check tags of internal/config (ADR 0006)
+schemas:
+	go generate ./internal/config/...
+
+# check-jsonschema's verdict on the corpus of internal/config/testdata/settings;
+# `go test ./internal/config/` gives the engine's. CHECK_JSONSCHEMA names the
+# binary, pinned in .github/workflows/schemas.yml.
+schemas-check:
+	python3 .github/scripts/check-schemas.py
 
 # ─── Documentation ───────────────────────────────────────────────────────────
 
@@ -128,6 +141,7 @@ docs-check: docs-build
 	python3 docs/scripts/check-translations.py
 	python3 docs/scripts/check-links.py --base docs/public --base-path /repositories-settings
 	python3 docs/scripts/check-style.py
+	python3 docs/scripts/check-fields.py
 
 # Check that every English page has a French counterpart of similar length
 docs-translations:
@@ -140,6 +154,10 @@ docs-links: docs-build
 # Check the mechanical writing rules listed in docs/README.md
 docs-style:
 	python3 docs/scripts/check-style.py
+
+# Check that each settings reference table lists the fields of its JSON Schema
+docs-fields:
+	python3 docs/scripts/check-fields.py
 
 # ─── Act (local GitHub Actions) ──────────────────────────────────────────────
 

@@ -1,0 +1,200 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/repo.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "repo.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/repo/",
+  "properties": {
+    "_version": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "repository": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_auto_merge": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "allow_merge_commit": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "allow_rebase_merge": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "allow_squash_merge": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "allow_update_branch": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "archived": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "delete_branch_on_merge": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "has_discussions": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "has_issues": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "has_projects": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "has_wiki": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "homepage": {
+          "pattern": "^(?:|[A-Za-z][A-Za-z0-9+.\\-]*:(?://(?:(?:[A-Za-z0-9\\-._~!$&'()*+,;=:]|%[0-9A-Fa-f]{2})*@)?(?:[A-Za-z0-9\\-._~!$&'()*+,;=]|[^\\x00-\\x7F])*(?::[0-9]*)?(?:[/?#](?:[A-Za-z0-9\\-._~!$&'()*+,;=:@/?#\\[\\]]|%[0-9A-Fa-f]{2}|[^\\x00-\\x7F])*)?|(?:(?:[A-Za-z0-9\\-._~!$&'()*+,;=:@?#\\[\\]]|%[0-9A-Fa-f]{2}|[^\\x00-\\x7F])(?:[A-Za-z0-9\\-._~!$&'()*+,;=:@/?#\\[\\]]|%[0-9A-Fa-f]{2}|[^\\x00-\\x7F])*|/(?:(?:[A-Za-z0-9\\-._~!$&'()*+,;=:@?#\\[\\]]|%[0-9A-Fa-f]{2}|[^\\x00-\\x7F])(?:[A-Za-z0-9\\-._~!$&'()*+,;=:@/?#\\[\\]]|%[0-9A-Fa-f]{2}|[^\\x00-\\x7F])*)?)?))$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "is_template": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "merge_commit_message": {
+          "enum": [
+            "PR_BODY",
+            "PR_TITLE",
+            "BLANK",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "merge_commit_title": {
+          "enum": [
+            "PR_TITLE",
+            "MERGE_MESSAGE",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "private": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "squash_merge_commit_message": {
+          "enum": [
+            "PR_BODY",
+            "COMMIT_MESSAGES",
+            "BLANK",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "squash_merge_commit_title": {
+          "enum": [
+            "PR_TITLE",
+            "COMMIT_OR_PR_TITLE",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "private",
+            "internal",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "web_commit_signoff_required": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "topics": {
+      "items": {
+        "maxLength": 50,
+        "pattern": "^[a-z0-9][a-z0-9-]*$",
+        "type": "string"
+      },
+      "maxItems": 20,
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "_version"
+  ],
+  "title": "repo.yml",
+  "type": [
+    "object",
+    "null"
+  ]
+}

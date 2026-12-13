@@ -1,0 +1,6 @@
+_version: 1
+deploy_keys:
+  - title: ci
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample
+    read_only: true
+    key_ref: ""

@@ -1,0 +1,3 @@
+_version: 1
+security:
+  secret_scanning: 1

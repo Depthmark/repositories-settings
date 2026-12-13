@@ -1,0 +1,7 @@
+_version: 1
+autolinks:
+  - key_prefix: JIRA-
+    url_template: https://jira.example.com/browse/JIRA-<num>
+    is_alphanumeric: false
+  - key_prefix: 7
+    url_template: "<num>"

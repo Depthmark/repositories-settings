@@ -65,6 +65,9 @@ jq -n --rawfile repo .github/settings/repo.yml \
 every file is valid, `422` with each issue when one is not. It does not
 check `policy.yml` or `suborgs.yml`, resolve org policy, or read live state.
 
+To see the same issues while you type, point the file at its JSON Schema:
+[Validate in your editor](../../get-started/validate-in-your-editor/).
+
 ## Files {#files}
 
 | File | Manages | Lists are matched by |

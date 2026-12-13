@@ -1,0 +1,18 @@
+_version: 1
+environments:
+  - name: staging
+    deployment_branch_policy:
+      protected_branches: true
+      custom_branch_policies: false
+      branch_policies: []
+  - name: production
+    wait_timer: 43200
+    prevent_self_review: true
+    reviewers:
+      - type: Team
+        id: 4567890
+      - type: User
+        id: "1234"
+    deployment_branch_policy: ~
+    variables: []
+    secrets: ~

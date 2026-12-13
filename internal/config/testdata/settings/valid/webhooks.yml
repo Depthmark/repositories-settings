@@ -1,0 +1,10 @@
+_version: 1
+webhooks:
+  - url: https://hooks.example.com/github?token=a%20b
+    content_type: json
+    insecure_ssl: false
+    active: true
+    events: [push, pull_request]
+    secret_ref: ""
+  - url: http://localhost:3000/hook
+    content_type: form

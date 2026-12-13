@@ -1,0 +1,13 @@
+_version: 1
+suborgs:
+  - name: payments
+    match:
+      repos: ["payments-*", "acme/billing"]
+  - name: 2026
+    match:
+      teams: [platform]
+      custom_properties:
+        tier: "1"
+        pci: true
+  - name: " platform "
+    match: {}

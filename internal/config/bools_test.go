@@ -37,25 +37,6 @@ func TestLoadFromMap_BranchBooleansAreTrueOrFalse(t *testing.T) {
 	}
 }
 
-// envelopes is what mergeFile decodes each settings file into.
-var envelopes = map[string]reflect.Type{
-	"repo.yml":              reflect.TypeFor[RepoFile](),
-	"teams.yml":             reflect.TypeFor[TeamsFile](),
-	"rulesets.yml":          reflect.TypeFor[RulesetsFile](),
-	"branches.yml":          reflect.TypeFor[BranchesFile](),
-	"environments.yml":      reflect.TypeFor[EnvironmentsFile](),
-	"webhooks.yml":          reflect.TypeFor[WebhooksFile](),
-	"autolinks.yml":         reflect.TypeFor[AutolinksFile](),
-	"actions.yml":           reflect.TypeFor[ActionsFile](),
-	"security.yml":          reflect.TypeFor[SecurityFile](),
-	"pages.yml":             reflect.TypeFor[PagesFile](),
-	"secrets.yml":           reflect.TypeFor[SecretsFile](),
-	"variables.yml":         reflect.TypeFor[VariablesFile](),
-	"deploy-keys.yml":       reflect.TypeFor[DeployKeysFile](),
-	"custom-properties.yml": reflect.TypeFor[CustomPropertiesFile](),
-	"collaborators.yml":     reflect.TypeFor[CollaboratorsFile](),
-}
-
 // Every bool field of every envelope, found by reflection, refuses yes
 // with its path: a field added later is covered without a new test.
 func TestLoadFromMap_EveryBooleanRefusesYes(t *testing.T) {

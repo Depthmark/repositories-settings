@@ -1,0 +1,8 @@
+_version: 1
+custom_properties:
+  team: payments
+  tier: "1"
+  pci: true
+  regions: [us-east-1, eu-west-1]
+  launched: "2024-01-01"
+  none: []

@@ -1,0 +1,6 @@
+_version: 1
+rulesets:
+  - name: rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+    target: branch
+    enforcement: active
+    rules: [{type: deletion}]

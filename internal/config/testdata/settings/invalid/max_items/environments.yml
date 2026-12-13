@@ -1,0 +1,4 @@
+_version: 1
+environments:
+  - name: prod
+    reviewers: [{type: User, id: '1'}, {type: User, id: '2'}, {type: User, id: '3'}, {type: User, id: '4'}, {type: User, id: '5'}, {type: User, id: '6'}, {type: User, id: '7'}]

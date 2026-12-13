@@ -1,0 +1,84 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/webhooks.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "webhooks.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/webhooks/",
+  "properties": {
+    "_version": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "webhooks": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "content_type": {
+            "enum": [
+              "json",
+              "form",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "items": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "insecure_ssl": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "secret_ref": {
+            "enum": [
+              null,
+              ""
+            ]
+          },
+          "url": {
+            "minLength": 1,
+            "pattern": "^(?:|https?://(?:(?:[A-Za-z0-9\\-._~!$&'()*+,;=:]|%[0-9A-Fa-f]{2})*@)?(?:[A-Za-z0-9\\-._~!$&'()*+,;=]|[^\\x00-\\x7F])*(?::[0-9]*)?(?:[/?#](?:[A-Za-z0-9\\-._~!$&'()*+,;=:@/?#\\[\\]]|%[0-9A-Fa-f]{2}|[^\\x00-\\x7F])*)?)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "_version",
+    "webhooks"
+  ],
+  "title": "webhooks.yml",
+  "type": [
+    "object",
+    "null"
+  ]
+}

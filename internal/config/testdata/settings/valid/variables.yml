@@ -1,0 +1,9 @@
+_version: 1
+variables:
+  - name: REGION
+    value: us-east-1
+  - name: REPLICAS
+    value: 3
+  - name: ENABLED
+    value: true
+  - name: EMPTY

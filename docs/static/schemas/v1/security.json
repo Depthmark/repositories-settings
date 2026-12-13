@@ -1,0 +1,61 @@
+{
+  "$id": "https://depthmark.github.io/repositories-settings/schemas/v1/security.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "security.yml of repositories-settings, file format version 1. Every field: https://depthmark.github.io/repositories-settings/reference/settings/security/",
+  "properties": {
+    "_version": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "security": {
+      "additionalProperties": false,
+      "properties": {
+        "automated_security_fixes": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "private_vulnerability_reporting": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "secret_scanning": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "secret_scanning_push_protection": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "vulnerability_alerts": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "_version"
+  ],
+  "title": "security.yml",
+  "type": [
+    "object",
+    "null"
+  ]
+}

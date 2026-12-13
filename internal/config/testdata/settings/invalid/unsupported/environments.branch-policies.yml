@@ -1,0 +1,6 @@
+_version: 1
+environments:
+  - name: prod
+    deployment_branch_policy:
+      branch_policies:
+        - name: main

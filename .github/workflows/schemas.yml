@@ -1,0 +1,67 @@
+---
+name: Settings schemas
+
+# The JSON Schemas under docs/static/schemas/v1/ are generated from the check
+# tags of internal/config, and must agree with the engine on every file of the
+# corpus in internal/config/testdata/settings (ADR 0006). This job proves both:
+# the committed schemas are what the tags generate, the engine's verdict on the
+# corpus is the expected one, and so is check-jsonschema's.
+
+on:
+  pull_request:
+    paths:
+      - internal/config/**
+      - internal/yamlstrict/**
+      - docs/static/schemas/**
+      - .github/scripts/check-schemas.py
+      - Makefile
+      - .github/workflows/schemas.yml
+  push:
+    branches: [main]
+    paths:
+      - internal/config/**
+      - internal/yamlstrict/**
+      - docs/static/schemas/**
+      - .github/scripts/check-schemas.py
+      - Makefile
+      - .github/workflows/schemas.yml
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  corpus:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      # Pinned by version (dependencies/5); move it with the schemas' tests.
+      CHECK_JSONSCHEMA_VERSION: 0.40.0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: The committed schemas are what the tags generate
+        run: |
+          make schemas
+          git diff --exit-code docs/static/schemas
+
+      - name: The engine's verdict on the corpus
+        run: go test -count=1 -run 'TestCorpus|TestSchemas' ./internal/config/
+
+      - name: Install check-jsonschema
+        run: pipx install "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}"
+
+      - name: check-jsonschema's verdict on the corpus
+        run: make schemas-check
