@@ -2,368 +2,219 @@ package config
 
 import (
 	"fmt"
-	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/Depthmark/repositories-settings/internal/catalog"
+	"github.com/Depthmark/repositories-settings/internal/yamlstrict"
 )
 
-// ValidationError carries one or more field-level validation issues. It
-// is returned in the /api/validate response body and surfaces in PR
-// checks.
+// The rules a settings file must meet are `check` tags on its envelope
+// and the types under it (ADR 0006), read by yamlstrict.Decode. This
+// file turns what Decode refuses into issues people read, in English or
+// French.
+
+// Codes this package reports beyond yamlstrict's, documented as
+// yamlstrict documents its own.
+const (
+	// CodeUnknownFile: a file the loader does not read. No Args.
+	CodeUnknownFile yamlstrict.Code = "unknown_file"
+	// CodePathSegment: a suborg name that is not one folder name. Args:
+	// the name as written.
+	CodePathSegment yamlstrict.Code = "path_segment"
+)
+
+// maxQuotedRunes bounds a value quoted back to the reader, so a 10 KB
+// string in a settings file cannot fill the PR comment.
+const maxQuotedRunes = 80
+
+// unsupportedAdvice gives each unsupported= hint its own advice; a hint
+// missing here reads the generic IssueUnsupported.
+var unsupportedAdvice = map[string]catalog.Key{
+	"environment_variables": catalog.IssueUnsupportedEnvironmentVariables,
+	"environment_secrets":   catalog.IssueUnsupportedEnvironmentSecrets,
+	"branch_policies":       catalog.IssueUnsupportedBranchPolicies,
+	"webhook_secret_ref":    catalog.IssueUnsupportedWebhookSecretRef,
+	"deploy_key_ref":        catalog.IssueUnsupportedDeployKeyRef,
+}
+
+// ValidationError lists every problem in one settings file. The PR
+// comment, /api/validate and the logs all report it.
 type ValidationError struct {
-	File   string   `json:"file,omitempty"`
-	Issues []string `json:"issues"`
+	File     string
+	Problems []yamlstrict.Problem
 }
 
+// Error renders the issues in English, for logs.
 func (e *ValidationError) Error() string {
+	issues := strings.Join(e.Issues(catalog.English), "; ")
 	if e.File != "" {
-		return fmt.Sprintf("%s: %s", e.File, strings.Join(e.Issues, "; "))
+		return e.File + ": " + issues
 	}
-	return strings.Join(e.Issues, "; ")
+	return issues
 }
 
-func (e *ValidationError) add(format string, args ...any) {
-	e.Issues = append(e.Issues, fmt.Sprintf(format, args...))
+// Issues renders each problem as one line in lang: where it is, what
+// is wrong, and what to do.
+func (e *ValidationError) Issues(lang catalog.Language) []string {
+	out := make([]string, len(e.Problems))
+	for i, p := range e.Problems {
+		out[i] = Issue(p, lang)
+	}
+	return out
 }
 
-func (e *ValidationError) ok() bool { return len(e.Issues) == 0 }
-
-// ValidateRepoFile validates the structure decoded from repo.yml.
-func ValidateRepoFile(f *RepoFile) error {
-	v := &ValidationError{File: "repo.yml"}
-	requireVersion(v, f.Version)
-	if f.Repository != nil {
-		validateRepo(v, f.Repository)
+// Issue renders p in lang with its line and field path, such as
+// "line 4: `teams[0].permission`: must be one of ...".
+func Issue(p yamlstrict.Problem, lang catalog.Language) string {
+	msg := Message(p, lang)
+	switch {
+	case p.Line > 0 && p.Path != "":
+		return lang.Text(catalog.IssueAtLineAndPath, p.Line, quote(p.Path), msg)
+	case p.Line > 0:
+		return lang.Text(catalog.IssueAtLine, p.Line, msg)
+	case p.Path != "":
+		return lang.Text(catalog.IssueAtPath, quote(p.Path), msg)
 	}
-	if f.Topics != nil {
-		validateTopics(v, *f.Topics)
-	}
-	return finalize(v)
+	return msg
 }
 
-func ValidateTeamsFile(f *TeamsFile) error {
-	v := &ValidationError{File: "teams.yml"}
-	requireVersion(v, f.Version)
-	if len(f.Teams) == 0 {
-		v.add("teams: at least one team required")
+// Message renders what p means and what to do, in lang, without where
+// it is: /api/validate returns the line and path beside it.
+func Message(p yamlstrict.Problem, lang catalog.Language) string {
+	a := func(i int) string {
+		if i < len(p.Args) {
+			return p.Args[i]
+		}
+		return ""
 	}
-	for i, t := range f.Teams {
-		if t.Slug == "" {
-			v.add("teams[%d].slug: required", i)
+	switch p.Code {
+	case yamlstrict.CodeSyntax:
+		return lang.Text(catalog.IssueSyntax, quote(a(0)))
+	case yamlstrict.CodeDocuments:
+		return lang.Text(catalog.IssueDocuments)
+	case yamlstrict.CodeUnknownField:
+		return lang.Text(catalog.IssueUnknownField)
+	case yamlstrict.CodeDuplicateKey:
+		return lang.Text(catalog.IssueDuplicateKey, a(0))
+	case yamlstrict.CodeType:
+		if len(p.Args) > 2 {
+			return lang.Text(catalog.IssueTypeOneOf, quote(a(0)), quoteAll(p.Args[1:]))
 		}
-		if !isValidPermission(string(t.Permission)) {
-			v.add("teams[%d].permission: invalid value %q", i, t.Permission)
+		return lang.Text(catalog.IssueType, quote(a(0)), quote(a(1)))
+	case yamlstrict.CodeBoolean:
+		return lang.Text(catalog.IssueBoolean, quote(a(0)))
+	case yamlstrict.CodeRequired:
+		return lang.Text(catalog.IssueRequired)
+	case yamlstrict.CodeEnum:
+		var allowed []string
+		if len(p.Args) > 1 {
+			allowed = p.Args[1:]
 		}
-	}
-	return finalize(v)
-}
-
-func ValidateRulesetsFile(f *RulesetsFile) error {
-	v := &ValidationError{File: "rulesets.yml"}
-	requireVersion(v, f.Version)
-	if len(f.Rulesets) == 0 {
-		v.add("rulesets: at least one ruleset required")
-	}
-	for i, r := range f.Rulesets {
-		if r.Name == "" || len(r.Name) > 100 {
-			v.add("rulesets[%d].name: required, max 100 chars", i)
-		}
-		if !oneOf(r.Target, "branch", "tag") {
-			v.add("rulesets[%d].target: must be branch or tag", i)
-		}
-		if !oneOf(r.Enforcement, "active", "disabled", "evaluate") {
-			v.add("rulesets[%d].enforcement: invalid value %q", i, r.Enforcement)
-		}
-		if len(r.Rules) == 0 {
-			v.add("rulesets[%d].rules: at least one rule required", i)
-		}
-	}
-	return finalize(v)
-}
-
-func ValidateEnvironmentsFile(f *EnvironmentsFile) error {
-	v := &ValidationError{File: "environments.yml"}
-	requireVersion(v, f.Version)
-	if len(f.Environments) == 0 {
-		v.add("environments: at least one environment required")
-	}
-	for i, e := range f.Environments {
-		if e.Name == "" {
-			v.add("environments[%d].name: required", i)
-		}
-		if e.WaitTimer != nil && (*e.WaitTimer < 0 || *e.WaitTimer > 43200) {
-			v.add("environments[%d].wait_timer: must be 0..43200", i)
-		}
-		if len(e.Reviewers) > 6 {
-			v.add("environments[%d].reviewers: max 6", i)
-		}
-		if len(e.Variables) > 0 {
-			v.add("environments[%d].variables: not supported yet — environment variables are not applied by this service; declare them under variables.yml or remove the key", i)
-		}
-		if len(e.Secrets) > 0 {
-			v.add("environments[%d].secrets: not supported yet — environment secrets are not applied by this service; remove the key", i)
-		}
-		if p := e.DeploymentBranchPolicy; p != nil && len(p.BranchPolicies) > 0 {
-			v.add("environments[%d].deployment_branch_policy.branch_policies: not supported yet — named branch policies are not applied; set custom_branch_policies and add the patterns in the GitHub UI, or remove the key", i)
-		}
-	}
-	return finalize(v)
-}
-
-var urlSchemeRE = regexp.MustCompile(`^https?://`)
-
-func ValidateWebhooksFile(f *WebhooksFile) error {
-	v := &ValidationError{File: "webhooks.yml"}
-	requireVersion(v, f.Version)
-	if len(f.Webhooks) == 0 {
-		v.add("webhooks: at least one webhook required")
-	}
-	for i, w := range f.Webhooks {
-		if w.URL == "" {
-			v.add("webhooks[%d].url: required", i)
-		} else if u, err := url.Parse(w.URL); err != nil || !urlSchemeRE.MatchString(w.URL) {
-			_ = u
-			v.add("webhooks[%d].url: must be a valid http(s) URL", i)
-		}
-		if w.ContentType != nil && !oneOf(*w.ContentType, "json", "form") {
-			v.add("webhooks[%d].content_type: invalid value %q", i, *w.ContentType)
-		}
-		if w.Events != nil && len(w.Events) == 0 {
-			v.add("webhooks[%d].events: at least one event required (omit the key to leave events unmanaged)", i)
-		}
-		if w.SecretRef != "" {
-			v.add("webhooks[%d].secret_ref: not supported yet — the webhook secret is not applied by this service; remove the key or set the secret manually", i)
-		}
-	}
-	return finalize(v)
-}
-
-func ValidateAutolinksFile(f *AutolinksFile) error {
-	v := &ValidationError{File: "autolinks.yml"}
-	requireVersion(v, f.Version)
-	if len(f.Autolinks) == 0 {
-		v.add("autolinks: at least one autolink required")
-	}
-	for i, a := range f.Autolinks {
-		if a.KeyPrefix == "" {
-			v.add("autolinks[%d].key_prefix: required", i)
-		}
-		if a.URLTemplate == "" {
-			v.add("autolinks[%d].url_template: required", i)
-		}
-	}
-	return finalize(v)
-}
-
-func ValidateActionsFile(f *ActionsFile) error {
-	v := &ValidationError{File: "actions.yml"}
-	requireVersion(v, f.Version)
-	if f.Actions.AllowedActions != nil &&
-		!oneOf(*f.Actions.AllowedActions, "all", "local_only", "selected") {
-		v.add("actions.allowed_actions: invalid value %q", *f.Actions.AllowedActions)
-	}
-	if f.Actions.DefaultWorkflowPermissions != nil &&
-		!oneOf(*f.Actions.DefaultWorkflowPermissions, "read", "write") {
-		v.add("actions.default_workflow_permissions: invalid value %q", *f.Actions.DefaultWorkflowPermissions)
-	}
-	return finalize(v)
-}
-
-func ValidateSecurityFile(f *SecurityFile) error {
-	v := &ValidationError{File: "security.yml"}
-	requireVersion(v, f.Version)
-	return finalize(v)
-}
-
-func ValidatePagesFile(f *PagesFile) error {
-	v := &ValidationError{File: "pages.yml"}
-	requireVersion(v, f.Version)
-	if f.Pages.BuildType != nil && !oneOf(*f.Pages.BuildType, "legacy", "workflow") {
-		v.add("pages.build_type: invalid value %q", *f.Pages.BuildType)
-	}
-	if f.Pages.Source != nil {
-		if f.Pages.Source.Branch == "" {
-			v.add("pages.source.branch: required")
-		}
-		if !oneOf(f.Pages.Source.Path, "/", "/docs") {
-			v.add("pages.source.path: must be / or /docs")
-		}
-	}
-	return finalize(v)
-}
-
-var secretNameRE = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
-
-func ValidateSecretsFile(f *SecretsFile) error {
-	v := &ValidationError{File: "secrets.yml"}
-	requireVersion(v, f.Version)
-	for i, s := range f.RepositorySecrets {
-		if !secretNameRE.MatchString(s.Name) {
-			v.add("repository_secrets[%d].name: must match [A-Z_][A-Z0-9_]*", i)
-		}
-	}
-	return finalize(v)
-}
-
-func ValidateVariablesFile(f *VariablesFile) error {
-	v := &ValidationError{File: "variables.yml"}
-	requireVersion(v, f.Version)
-	if len(f.Variables) == 0 {
-		v.add("variables: at least one variable required")
-	}
-	for i, va := range f.Variables {
-		if !secretNameRE.MatchString(va.Name) {
-			v.add("variables[%d].name: must match [A-Z_][A-Z0-9_]*", i)
-		}
-	}
-	return finalize(v)
-}
-
-func ValidateDeployKeysFile(f *DeployKeysFile) error {
-	v := &ValidationError{File: "deploy-keys.yml"}
-	requireVersion(v, f.Version)
-	if len(f.DeployKeys) == 0 {
-		v.add("deploy_keys: at least one key required")
-	}
-	for i, k := range f.DeployKeys {
-		if k.Title == "" {
-			v.add("deploy_keys[%d].title: required", i)
-		}
-		if k.KeyRef != "" {
-			v.add("deploy_keys[%d].key_ref: not supported yet — this service has no secret store to resolve a reference against; inline the public key under `key`, or add the key in the GitHub UI", i)
-		}
-		if k.Key == "" && k.KeyRef == "" {
-			v.add("deploy_keys[%d]: `key` is required — the public key is what gets uploaded", i)
-		}
-	}
-	return finalize(v)
-}
-
-func ValidateCustomPropertiesFile(f *CustomPropertiesFile) error {
-	v := &ValidationError{File: "custom-properties.yml"}
-	requireVersion(v, f.Version)
-	if len(f.CustomProperties) == 0 {
-		v.add("custom_properties: at least one property required")
-	}
-	for k, val := range f.CustomProperties {
-		switch val.(type) {
-		case string, bool:
-			// ok
-		case []any:
-			for j, item := range val.([]any) {
-				if _, ok := item.(string); !ok {
-					v.add("custom_properties.%s[%d]: array values must be strings", k, j)
-				}
-			}
+		return lang.Text(catalog.IssueEnum, quoteAll(allowed), quote(a(0)))
+	case yamlstrict.CodeRange:
+		switch value, lo, hi := quote(a(0)), a(1), a(2); {
+		case lo != "" && hi != "":
+			return lang.Text(catalog.IssueRangeBetween, lo, hi, value)
+		case lo != "":
+			return lang.Text(catalog.IssueRangeMin, lo, value)
 		default:
-			v.add("custom_properties.%s: must be string, []string or bool", k)
+			return lang.Text(catalog.IssueRangeMax, hi, value)
+		}
+	case yamlstrict.CodeLength:
+		return lang.Text(catalog.IssueLength, a(1), a(0))
+	case yamlstrict.CodePattern:
+		return lang.Text(catalog.IssuePattern, quote(a(1)), quote(a(0)))
+	case yamlstrict.CodeMinItems:
+		return lang.Text(catalog.IssueMinItems, a(1), a(0))
+	case yamlstrict.CodeMaxItems:
+		return lang.Text(catalog.IssueMaxItems, a(1), a(0))
+	case yamlstrict.CodeUnique:
+		return lang.Text(catalog.IssueUnique, quote(a(0)), a(1), quote(a(2)), quote(a(3)))
+	case yamlstrict.CodeURL:
+		if a(1) == "http" {
+			return lang.Text(catalog.IssueURLHTTP, quote(a(0)))
+		}
+		return lang.Text(catalog.IssueURL, quote(a(0)))
+	case yamlstrict.CodeContains:
+		return lang.Text(catalog.IssueContains, quote(a(1)), quote(a(0)))
+	case yamlstrict.CodeUnsupported:
+		if key, ok := unsupportedAdvice[a(0)]; ok {
+			return lang.Text(key)
+		}
+		return lang.Text(catalog.IssueUnsupported)
+	case CodeUnknownFile:
+		return lang.Text(catalog.IssueUnknownFile)
+	case CodePathSegment:
+		return lang.Text(catalog.IssuePathSegment, quote(a(0)))
+	}
+	// A code without help is a bug TestMessage_EveryCodeHasHelp catches;
+	// the code itself still tells the reader which rule broke.
+	return quote(string(p.Code))
+}
+
+// quote renders a value the reader wrote as a Markdown code span, so the
+// PR comment shows it as written: no mention, link or emphasis reaches
+// GitHub. A line break reads as a space, and a long value is cut.
+func quote(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' {
+			return ' '
+		}
+		return r
+	}, s)
+	if utf8.RuneCountInString(s) > maxQuotedRunes {
+		s = string([]rune(s)[:maxQuotedRunes]) + "…"
+	}
+	if s == "" {
+		return "`\"\"`"
+	}
+	// A fence one backtick longer than any run inside the value keeps the
+	// value whole; a space pads a value that starts or ends with one.
+	fence := strings.Repeat("`", longestRun(s, '`')+1)
+	if strings.HasPrefix(s, "`") || strings.HasSuffix(s, "`") {
+		return fence + " " + s + " " + fence
+	}
+	return fence + s + fence
+}
+
+func quoteAll(values []string) string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = quote(v)
+	}
+	return strings.Join(out, ", ")
+}
+
+func longestRun(s string, r rune) int {
+	longest, run := 0, 0
+	for _, c := range s {
+		if c == r {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
 		}
 	}
-	return finalize(v)
+	return longest
 }
 
-func ValidateCollaboratorsFile(f *CollaboratorsFile) error {
-	v := &ValidationError{File: "collaborators.yml"}
-	requireVersion(v, f.Version)
-	if len(f.Collaborators) == 0 {
-		v.add("collaborators: at least one collaborator required")
+// fileError turns what yamlstrict.Decode returned for file into the
+// ValidationError people read. Only a `check` tag the walk could not
+// read, a bug, comes back as a plain error.
+func fileError(file string, err error) error {
+	if problems := yamlstrict.Problems(err); problems != nil {
+		return &ValidationError{File: file, Problems: problems}
 	}
-	for i, c := range f.Collaborators {
-		if c.Username == "" {
-			v.add("collaborators[%d].username: required", i)
-		}
-		if !isValidPermission(string(c.Permission)) {
-			v.add("collaborators[%d].permission: invalid value %q", i, c.Permission)
-		}
-	}
-	return finalize(v)
+	return fmt.Errorf("%s: %w", file, err)
 }
 
-func ValidateBranchesFile(f *BranchesFile) error {
-	v := &ValidationError{File: "branches.yml"}
-	requireVersion(v, f.Version)
-	if len(f.Branches) == 0 {
-		v.add("branches: at least one entry required")
-	}
-	for i, b := range f.Branches {
-		if b.Pattern == "" {
-			v.add("branches[%d].pattern: required", i)
-		}
-		if b.RequiredPullRequestReviews != nil &&
-			b.RequiredPullRequestReviews.RequiredApprovingReviewCount != nil {
-			n := *b.RequiredPullRequestReviews.RequiredApprovingReviewCount
-			if n < 0 || n > 6 {
-				v.add("branches[%d].required_pull_request_reviews.required_approving_review_count: must be 0..6", i)
-			}
-		}
-	}
-	return finalize(v)
+// problemAt is a Problem found after decoding, where the walk's line is
+// gone: line is looked up by path, or 0.
+func problemAt(code yamlstrict.Code, line int, path string, args ...string) yamlstrict.Problem {
+	return yamlstrict.Problem{Code: code, Line: line, Path: path, Args: args}
 }
 
-// helpers
-
-func requireVersion(v *ValidationError, ver int) {
-	if ver != 1 {
-		v.add("_version: expected 1, got %d", ver)
-	}
-}
-
-func isValidPermission(p string) bool {
-	return oneOf(p, "pull", "triage", "push", "maintain", "admin")
-}
-
-func oneOf(v string, allowed ...string) bool {
-	for _, a := range allowed {
-		if v == a {
-			return true
-		}
-	}
-	return false
-}
-
-var topicRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-
-func validateTopics(v *ValidationError, topics []string) {
-	if len(topics) > 20 {
-		v.add("topics: max 20")
-	}
-	for i, t := range topics {
-		if len(t) > 50 || !topicRE.MatchString(t) {
-			v.add("topics[%d]: must match %s, max 50 chars", i, topicRE.String())
-		}
-	}
-}
-
-func validateRepo(v *ValidationError, r *RepoConfig) {
-	if r.Visibility != nil && !oneOf(*r.Visibility, "public", "private", "internal") {
-		v.add("repository.visibility: invalid value %q", *r.Visibility)
-	}
-	if r.Homepage != nil && *r.Homepage != "" {
-		if u, err := url.Parse(*r.Homepage); err != nil || u.Scheme == "" {
-			v.add("repository.homepage: must be a valid URL")
-		}
-	}
-	if r.SquashMergeCommitTitle != nil &&
-		!oneOf(*r.SquashMergeCommitTitle, "PR_TITLE", "COMMIT_OR_PR_TITLE") {
-		v.add("repository.squash_merge_commit_title: invalid value")
-	}
-	if r.SquashMergeCommitMessage != nil &&
-		!oneOf(*r.SquashMergeCommitMessage, "PR_BODY", "COMMIT_MESSAGES", "BLANK") {
-		v.add("repository.squash_merge_commit_message: invalid value")
-	}
-	if r.MergeCommitTitle != nil &&
-		!oneOf(*r.MergeCommitTitle, "PR_TITLE", "MERGE_MESSAGE") {
-		v.add("repository.merge_commit_title: invalid value")
-	}
-	if r.MergeCommitMessage != nil &&
-		!oneOf(*r.MergeCommitMessage, "PR_BODY", "PR_TITLE", "BLANK") {
-		v.add("repository.merge_commit_message: invalid value")
-	}
-}
-
-func finalize(v *ValidationError) error {
-	if v.ok() {
-		return nil
-	}
-	return v
-}
+// itoa keeps call sites that build Args short.
+func itoa(n int) string { return strconv.Itoa(n) }

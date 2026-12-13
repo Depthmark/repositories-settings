@@ -43,7 +43,7 @@ rulesets:
 
 ## Fields {#fields}
 
-`rulesets` is a list of at least one ruleset.
+`rulesets` is a list of at least one ruleset, each with its own `name`.
 
 | Field | Type | Values |
 | ----- | ---- | ------ |
@@ -52,9 +52,9 @@ rulesets:
 | `enforcement` | string, required | `active`, `disabled`, `evaluate` |
 | `conditions.ref_name.include` | list of strings | Ref patterns, such as `~DEFAULT_BRANCH` or `refs/heads/release/*` |
 | `conditions.ref_name.exclude` | list of strings | |
-| `bypass_actors[].actor_type` | string | As GitHub takes it, such as `Team`, `Integration`, `RepositoryRole`, `OrganizationAdmin` |
+| `bypass_actors[].actor_type` | string, required | As GitHub takes it, such as `Team`, `Integration`, `RepositoryRole`, `OrganizationAdmin` |
 | `bypass_actors[].actor_id` | integer | The team, App or role ID |
-| `bypass_actors[].bypass_mode` | string | As GitHub takes it, such as `always` or `pull_request` |
+| `bypass_actors[].bypass_mode` | string, required | As GitHub takes it, such as `always` or `pull_request` |
 | `rules[].type` | string, required | A GitHub rule type, such as `pull_request` or `required_status_checks` |
 | `rules[].parameters` | map | The rule's parameters, kept as written |
 

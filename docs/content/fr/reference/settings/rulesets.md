@@ -44,7 +44,7 @@ rulesets:
 
 ## Champs {#fields}
 
-`rulesets` est une liste d'au moins un ruleset.
+`rulesets` est une liste d'au moins un ruleset, chacun avec son propre `name`.
 
 | Champ | Type | Valeurs |
 | ----- | ---- | ------- |
@@ -53,9 +53,9 @@ rulesets:
 | `enforcement` | chaîne, obligatoire | `active`, `disabled`, `evaluate` |
 | `conditions.ref_name.include` | liste de chaînes | Motifs de référence, comme `~DEFAULT_BRANCH` ou `refs/heads/release/*` |
 | `conditions.ref_name.exclude` | liste de chaînes | |
-| `bypass_actors[].actor_type` | chaîne | Tel que GitHub le prend, comme `Team`, `Integration`, `RepositoryRole`, `OrganizationAdmin` |
+| `bypass_actors[].actor_type` | chaîne, obligatoire | Tel que GitHub le prend, comme `Team`, `Integration`, `RepositoryRole`, `OrganizationAdmin` |
 | `bypass_actors[].actor_id` | entier | L'identifiant de l'équipe, de l'App ou du rôle |
-| `bypass_actors[].bypass_mode` | chaîne | Tel que GitHub le prend, comme `always` ou `pull_request` |
+| `bypass_actors[].bypass_mode` | chaîne, obligatoire | Tel que GitHub le prend, comme `always` ou `pull_request` |
 | `rules[].type` | chaîne, obligatoire | Un type de règle GitHub, comme `pull_request` ou `required_status_checks` |
 | `rules[].parameters` | table | Les paramètres de la règle, gardés tels qu'écrits |
 

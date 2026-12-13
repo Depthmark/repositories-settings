@@ -20,12 +20,12 @@ autolinks:
 
 ## Champs {#fields}
 
-`autolinks` est une liste d'au moins un autolien.
+`autolinks` est une liste d'au moins un autolien, chacun avec son propre `key_prefix`.
 
 | Champ | Type | Valeurs |
 | ----- | ---- | ------- |
 | `key_prefix` | chaîne, obligatoire | Le préfixe que GitHub cherche, comme `JIRA-` |
-| `url_template` | chaîne, obligatoire | Le lien, avec `<num>` à la place de la référence |
+| `url_template` | chaîne, obligatoire | Le lien, avec `<num>` à la place de la référence ; un modèle sans `<num>` est refusé |
 | `is_alphanumeric` | booléen | Accepter des lettres en plus des chiffres après le préfixe |
 
 GitHub n'envoie aucun événement quand un autolien change : un autolien

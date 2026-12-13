@@ -30,14 +30,14 @@ environments:
 
 ## Fields {#fields}
 
-`environments` is a list of at least one environment.
+`environments` is a list of at least one environment, each with its own `name`.
 
 | Field | Type | Values |
 | ----- | ---- | ------ |
 | `name` | string, required | The environment's name |
 | `wait_timer` | integer | Minutes to wait before a deployment, `0` to `43200` |
 | `prevent_self_review` | boolean | Stop the person who triggered a deployment from approving it |
-| `reviewers[].type` | string | `User` or `Team` |
+| `reviewers[].type` | string, required | `User` or `Team` |
 | `reviewers[].id` | string | The user's or team's numeric ID, quoted |
 | `deployment_branch_policy.protected_branches` | boolean | Deploy only from protected branches |
 | `deployment_branch_policy.custom_branch_policies` | boolean | Deploy from the branch patterns set in the GitHub UI |

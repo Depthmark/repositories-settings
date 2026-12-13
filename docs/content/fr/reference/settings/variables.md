@@ -24,7 +24,7 @@ variables:
 
 ## Champs {#fields}
 
-`variables` est une liste d'au moins une variable.
+`variables` est une liste d'au moins une variable, chacune avec son propre `name`.
 
 | Champ | Type | Valeurs |
 | ----- | ---- | ------- |

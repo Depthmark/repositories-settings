@@ -31,14 +31,14 @@ environments:
 
 ## Champs {#fields}
 
-`environments` est une liste d'au moins un environnement.
+`environments` est une liste d'au moins un environnement, chacun avec son propre `name`.
 
 | Champ | Type | Valeurs |
 | ----- | ---- | ------- |
 | `name` | chaîne, obligatoire | Le nom de l'environnement |
 | `wait_timer` | entier | Minutes d'attente avant un déploiement, de `0` à `43200` |
 | `prevent_self_review` | booléen | Empêcher la personne qui a lancé un déploiement de l'approuver |
-| `reviewers[].type` | chaîne | `User` ou `Team` |
+| `reviewers[].type` | chaîne, obligatoire | `User` ou `Team` |
 | `reviewers[].id` | chaîne | L'identifiant numérique de l'utilisateur ou de l'équipe, entre guillemets |
 | `deployment_branch_policy.protected_branches` | booléen | Déployer seulement depuis des branches protégées |
 | `deployment_branch_policy.custom_branch_policies` | booléen | Déployer depuis les motifs de branche réglés dans l'interface de GitHub |

@@ -71,9 +71,9 @@ type Settings struct {
 // RepoConfig matches GitHub's PATCH /repos/:owner/:repo body.
 type RepoConfig struct {
 	Description              *string `yaml:"description,omitempty" json:"description,omitempty"`
-	Homepage                 *string `yaml:"homepage,omitempty" json:"homepage,omitempty"`
+	Homepage                 *string `yaml:"homepage,omitempty" json:"homepage,omitempty" check:"url"`
 	Private                  *bool   `yaml:"private,omitempty" json:"private,omitempty"`
-	Visibility               *string `yaml:"visibility,omitempty" json:"visibility,omitempty"`
+	Visibility               *string `yaml:"visibility,omitempty" json:"visibility,omitempty" check:"enum=public|private|internal"`
 	HasIssues                *bool   `yaml:"has_issues,omitempty" json:"has_issues,omitempty"`
 	HasProjects              *bool   `yaml:"has_projects,omitempty" json:"has_projects,omitempty"`
 	HasWiki                  *bool   `yaml:"has_wiki,omitempty" json:"has_wiki,omitempty"`
@@ -85,10 +85,10 @@ type RepoConfig struct {
 	AllowAutoMerge           *bool   `yaml:"allow_auto_merge,omitempty" json:"allow_auto_merge,omitempty"`
 	DeleteBranchOnMerge      *bool   `yaml:"delete_branch_on_merge,omitempty" json:"delete_branch_on_merge,omitempty"`
 	AllowUpdateBranch        *bool   `yaml:"allow_update_branch,omitempty" json:"allow_update_branch,omitempty"`
-	SquashMergeCommitTitle   *string `yaml:"squash_merge_commit_title,omitempty" json:"squash_merge_commit_title,omitempty"`
-	SquashMergeCommitMessage *string `yaml:"squash_merge_commit_message,omitempty" json:"squash_merge_commit_message,omitempty"`
-	MergeCommitTitle         *string `yaml:"merge_commit_title,omitempty" json:"merge_commit_title,omitempty"`
-	MergeCommitMessage       *string `yaml:"merge_commit_message,omitempty" json:"merge_commit_message,omitempty"`
+	SquashMergeCommitTitle   *string `yaml:"squash_merge_commit_title,omitempty" json:"squash_merge_commit_title,omitempty" check:"enum=PR_TITLE|COMMIT_OR_PR_TITLE"`
+	SquashMergeCommitMessage *string `yaml:"squash_merge_commit_message,omitempty" json:"squash_merge_commit_message,omitempty" check:"enum=PR_BODY|COMMIT_MESSAGES|BLANK"`
+	MergeCommitTitle         *string `yaml:"merge_commit_title,omitempty" json:"merge_commit_title,omitempty" check:"enum=PR_TITLE|MERGE_MESSAGE"`
+	MergeCommitMessage       *string `yaml:"merge_commit_message,omitempty" json:"merge_commit_message,omitempty" check:"enum=PR_BODY|PR_TITLE|BLANK"`
 	Archived                 *bool   `yaml:"archived,omitempty" json:"archived,omitempty"`
 	WebCommitSignoffRequired *bool   `yaml:"web_commit_signoff_required,omitempty" json:"web_commit_signoff_required,omitempty"`
 }
@@ -106,8 +106,8 @@ const (
 )
 
 type TeamAccess struct {
-	Slug       string         `yaml:"slug" json:"slug"`
-	Permission TeamPermission `yaml:"permission" json:"permission"`
+	Slug       string         `yaml:"slug" json:"slug" check:"required"`
+	Permission TeamPermission `yaml:"permission" json:"permission" check:"required,enum=pull|triage|push|maintain|admin"`
 }
 
 type TeamsConfig struct {
@@ -117,9 +117,9 @@ type TeamsConfig struct {
 // --- Rulesets ---
 
 type RulesetBypassActor struct {
-	ActorType  string `yaml:"actor_type" json:"actor_type"`
+	ActorType  string `yaml:"actor_type" json:"actor_type" check:"required"`
 	ActorID    any    `yaml:"actor_id,omitempty" json:"actor_id,omitempty"`
-	BypassMode string `yaml:"bypass_mode" json:"bypass_mode"`
+	BypassMode string `yaml:"bypass_mode" json:"bypass_mode" check:"required"`
 }
 
 type RulesetCondition struct {
@@ -135,12 +135,12 @@ type RulesetRule struct {
 }
 
 type Ruleset struct {
-	Name         string               `yaml:"name" json:"name"`
-	Target       string               `yaml:"target" json:"target"`
-	Enforcement  string               `yaml:"enforcement" json:"enforcement"`
+	Name         string               `yaml:"name" json:"name" check:"required,maxlen=100"`
+	Target       string               `yaml:"target" json:"target" check:"required,enum=branch|tag"`
+	Enforcement  string               `yaml:"enforcement" json:"enforcement" check:"required,enum=active|disabled|evaluate"`
 	Conditions   *RulesetCondition    `yaml:"conditions,omitempty" json:"conditions,omitempty"`
-	BypassActors []RulesetBypassActor `yaml:"bypass_actors,omitempty" json:"bypass_actors,omitempty"`
-	Rules        []RulesetRule        `yaml:"rules" json:"rules"`
+	BypassActors []RulesetBypassActor `yaml:"bypass_actors,omitempty" json:"bypass_actors,omitempty" check:"unique=-"`
+	Rules        []RulesetRule        `yaml:"rules" json:"rules" check:"required,minitems=1,unique=-"`
 }
 
 type RulesetsConfig struct {
@@ -155,7 +155,7 @@ type RequiredStatusChecks struct {
 }
 
 type RequiredPRReviews struct {
-	RequiredApprovingReviewCount *int  `yaml:"required_approving_review_count,omitempty" json:"required_approving_review_count,omitempty"`
+	RequiredApprovingReviewCount *int  `yaml:"required_approving_review_count,omitempty" json:"required_approving_review_count,omitempty" check:"min=0,max=6"`
 	DismissStaleReviews          *bool `yaml:"dismiss_stale_reviews,omitempty" json:"dismiss_stale_reviews,omitempty"`
 	RequireCodeOwnerReviews      *bool `yaml:"require_code_owner_reviews,omitempty" json:"require_code_owner_reviews,omitempty"`
 	RequireLastPushApproval      *bool `yaml:"require_last_push_approval,omitempty" json:"require_last_push_approval,omitempty"`
@@ -183,7 +183,7 @@ type BranchRestrictions struct {
 // write; it is the wire contract, not the user contract, that demands
 // completeness.
 type BranchProtection struct {
-	Pattern                        string                `yaml:"pattern" json:"pattern"`
+	Pattern                        string                `yaml:"pattern" json:"pattern" check:"required"`
 	RequiredStatusChecks           *RequiredStatusChecks `yaml:"required_status_checks,omitempty" json:"required_status_checks"`
 	EnforceAdmins                  *bool                 `yaml:"enforce_admins,omitempty" json:"enforce_admins"`
 	RequiredPullRequestReviews     *RequiredPRReviews    `yaml:"required_pull_request_reviews,omitempty" json:"required_pull_request_reviews"`
@@ -211,7 +211,7 @@ type BranchesConfig struct {
 // --- Environments ---
 
 type EnvReviewer struct {
-	Type string `yaml:"type" json:"type"`
+	Type string `yaml:"type" json:"type" check:"required,enum=User|Team"`
 	ID   string `yaml:"id" json:"id"`
 }
 
@@ -227,7 +227,7 @@ type EnvSecretRef struct {
 type DeploymentBranchPolicy struct {
 	ProtectedBranches    *bool         `yaml:"protected_branches,omitempty" json:"protected_branches,omitempty"`
 	CustomBranchPolicies *bool         `yaml:"custom_branch_policies,omitempty" json:"custom_branch_policies,omitempty"`
-	BranchPolicies       []BranchEntry `yaml:"branch_policies,omitempty" json:"branch_policies,omitempty"`
+	BranchPolicies       []BranchEntry `yaml:"branch_policies,omitempty" json:"branch_policies,omitempty" check:"unsupported=branch_policies,unique=name"`
 }
 
 type BranchEntry struct {
@@ -235,19 +235,19 @@ type BranchEntry struct {
 }
 
 type Environment struct {
-	Name string `yaml:"name" json:"name"`
+	Name string `yaml:"name" json:"name" check:"required"`
 	//nolint:unused // Name is the resource key; Encode strips it from the body.
-	WaitTimer              *int                    `yaml:"wait_timer,omitempty" json:"wait_timer,omitempty"`
+	WaitTimer              *int                    `yaml:"wait_timer,omitempty" json:"wait_timer,omitempty" check:"min=0,max=43200"`
 	PreventSelfReview      *bool                   `yaml:"prevent_self_review,omitempty" json:"prevent_self_review,omitempty"`
-	Reviewers              []EnvReviewer           `yaml:"reviewers,omitempty" json:"reviewers,omitempty"`
+	Reviewers              []EnvReviewer           `yaml:"reviewers,omitempty" json:"reviewers,omitempty" check:"maxitems=6,unique=-"`
 	DeploymentBranchPolicy *DeploymentBranchPolicy `yaml:"deployment_branch_policy,omitempty" json:"deployment_branch_policy,omitempty"`
 
 	// Variables / Secrets are part of the YAML contract but are not
 	// applied yet, and they are not fields on GitHub's environment
 	// endpoint — `json:"-"` keeps them out of both the diff document
 	// and the request body. Validate reports them as unsupported.
-	Variables []EnvVariable  `yaml:"variables,omitempty" json:"-"`
-	Secrets   []EnvSecretRef `yaml:"secrets,omitempty" json:"-"`
+	Variables []EnvVariable  `yaml:"variables,omitempty" json:"-" check:"unsupported=environment_variables,unique=name"`
+	Secrets   []EnvSecretRef `yaml:"secrets,omitempty" json:"-" check:"unsupported=environment_secrets,unique=name"`
 }
 
 type EnvironmentsConfig struct {
@@ -257,17 +257,17 @@ type EnvironmentsConfig struct {
 // --- Webhooks ---
 
 type Webhook struct {
-	URL         string   `yaml:"url" json:"url"`
-	ContentType *string  `yaml:"content_type,omitempty" json:"content_type,omitempty"`
+	URL         string   `yaml:"url" json:"url" check:"required,url=http"`
+	ContentType *string  `yaml:"content_type,omitempty" json:"content_type,omitempty" check:"enum=json|form"`
 	InsecureSSL *bool    `yaml:"insecure_ssl,omitempty" json:"insecure_ssl,omitempty"`
 	Active      *bool    `yaml:"active,omitempty" json:"active,omitempty"`
-	Events      []string `yaml:"events,omitempty" json:"events,omitempty"`
+	Events      []string `yaml:"events,omitempty" json:"events,omitempty" check:"minitems=1"`
 
 	// SecretRef names a webhook secret held outside this repo. It is
 	// part of the user-facing YAML contract but is NOT a GitHub wire
 	// field and must never reach the diff document, hence `json:"-"`.
 	// Not applied yet — Validate reports it as unsupported.
-	SecretRef string `yaml:"secret_ref,omitempty" json:"-"`
+	SecretRef string `yaml:"secret_ref,omitempty" json:"-" check:"unsupported=webhook_secret_ref"`
 }
 
 type WebhooksConfig struct {
@@ -277,8 +277,8 @@ type WebhooksConfig struct {
 // --- Autolinks ---
 
 type Autolink struct {
-	KeyPrefix      string `yaml:"key_prefix" json:"key_prefix"`
-	URLTemplate    string `yaml:"url_template" json:"url_template"`
+	KeyPrefix      string `yaml:"key_prefix" json:"key_prefix" check:"required"`
+	URLTemplate    string `yaml:"url_template" json:"url_template" check:"required,contains=<num>"`
 	IsAlphanumeric *bool  `yaml:"is_alphanumeric,omitempty" json:"is_alphanumeric,omitempty"`
 }
 
@@ -290,11 +290,11 @@ type AutolinksConfig struct {
 
 type ActionsConfig struct {
 	Enabled                      *bool    `yaml:"enabled,omitempty" json:"enabled,omitempty"`
-	AllowedActions               *string  `yaml:"allowed_actions,omitempty" json:"allowed_actions,omitempty"`
+	AllowedActions               *string  `yaml:"allowed_actions,omitempty" json:"allowed_actions,omitempty" check:"enum=all|local_only|selected"`
 	GithubOwnedAllowed           *bool    `yaml:"github_owned_allowed,omitempty" json:"github_owned_allowed,omitempty"`
 	VerifiedAllowed              *bool    `yaml:"verified_allowed,omitempty" json:"verified_allowed,omitempty"`
 	PatternsAllowed              []string `yaml:"patterns_allowed,omitempty" json:"patterns_allowed,omitempty"`
-	DefaultWorkflowPermissions   *string  `yaml:"default_workflow_permissions,omitempty" json:"default_workflow_permissions,omitempty"`
+	DefaultWorkflowPermissions   *string  `yaml:"default_workflow_permissions,omitempty" json:"default_workflow_permissions,omitempty" check:"enum=read|write"`
 	CanApprovePullRequestReviews *bool    `yaml:"can_approve_pull_request_reviews,omitempty" json:"can_approve_pull_request_reviews,omitempty"`
 }
 
@@ -311,12 +311,12 @@ type SecurityConfig struct {
 // --- Pages ---
 
 type PagesSource struct {
-	Branch string `yaml:"branch" json:"branch"`
-	Path   string `yaml:"path" json:"path"`
+	Branch string `yaml:"branch" json:"branch" check:"required"`
+	Path   string `yaml:"path" json:"path" check:"required,enum=/|/docs"`
 }
 
 type PagesConfig struct {
-	BuildType     *string      `yaml:"build_type,omitempty" json:"build_type,omitempty"`
+	BuildType     *string      `yaml:"build_type,omitempty" json:"build_type,omitempty" check:"enum=legacy|workflow"`
 	Source        *PagesSource `yaml:"source,omitempty" json:"source,omitempty"`
 	CName         *string      `yaml:"cname,omitempty" json:"cname,omitempty"`
 	HTTPSEnforced *bool        `yaml:"https_enforced,omitempty" json:"https_enforced,omitempty"`
@@ -325,7 +325,7 @@ type PagesConfig struct {
 // --- Secrets / Variables / DeployKeys / CustomProperties / Collaborators ---
 
 type SecretRef struct {
-	Name string `yaml:"name" json:"name"`
+	Name string `yaml:"name" json:"name" check:"required,pattern=^[A-Z_][A-Z0-9_]*$"`
 }
 
 type SecretsConfig struct {
@@ -333,7 +333,7 @@ type SecretsConfig struct {
 }
 
 type Variable struct {
-	Name  string `yaml:"name" json:"name"`
+	Name  string `yaml:"name" json:"name" check:"required,pattern=^[A-Z_][A-Z0-9_]*$"`
 	Value string `yaml:"value" json:"value"`
 }
 
@@ -342,14 +342,14 @@ type VariablesConfig struct {
 }
 
 type DeployKey struct {
-	Title    string `yaml:"title" json:"title"`
+	Title    string `yaml:"title" json:"title" check:"required"`
 	ReadOnly *bool  `yaml:"read_only,omitempty" json:"read_only,omitempty"`
 
 	// Key / KeyRef carry the material itself. They are user-facing
 	// YAML only: the public key is never diffed (GitHub never returns
 	// it) and must not land in the diff document.
-	KeyRef string `yaml:"key_ref,omitempty" json:"-"`
-	Key    string `yaml:"key,omitempty" json:"-"`
+	KeyRef string `yaml:"key_ref,omitempty" json:"-" check:"unsupported=deploy_key_ref"`
+	Key    string `yaml:"key,omitempty" json:"-" check:"required"`
 }
 
 type DeployKeysConfig struct {
@@ -368,8 +368,8 @@ func (c CustomPropertiesConfig) MarshalJSON() ([]byte, error) {
 }
 
 type Collaborator struct {
-	Username   string         `yaml:"username" json:"username"`
-	Permission TeamPermission `yaml:"permission" json:"permission"`
+	Username   string         `yaml:"username" json:"username" check:"required"`
+	Permission TeamPermission `yaml:"permission" json:"permission" check:"required,enum=pull|triage|push|maintain|admin"`
 }
 
 type CollaboratorsConfig struct {

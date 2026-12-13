@@ -239,3 +239,53 @@ func TestTraceMiddleware_RejectsUnsafeRequestIDs(t *testing.T) {
 		})
 	}
 }
+
+// /api/validate answers each issue twice: as the line Issues has always
+// carried, and as a problem with its code, line, path and message, in
+// the language Accept-Language picks (task 0046).
+func TestValidateHandler_AnswersProblems(t *testing.T) {
+	s := New(":0", Deps{Logger: logger.Discard()})
+	body, _ := json.Marshal(map[string]any{"files": []map[string]string{
+		{"name": "teams.yml", "content": "_version: 1\nteams:\n  - slug: a\n    permission: owner\n  - slug: a\n    permission: push\n"},
+	}})
+	for _, tt := range []struct {
+		accept, lang, message string
+	}{
+		{"", "en", "must be one of `pull`, `triage`, `push`, `maintain`, `admin`, not `owner`."},
+		{"fr-CA", "fr", "doit valoir l'une de ces valeurs : `pull`, `triage`, `push`, `maintain`, `admin`, pas `owner`."},
+	} {
+		t.Run("lang="+tt.lang, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/validate", bytes.NewReader(body))
+			if tt.accept != "" {
+				req.Header.Set("Accept-Language", tt.accept)
+			}
+			rr := httptest.NewRecorder()
+			s.httpSrv.Handler.ServeHTTP(rr, req)
+			if rr.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d, want 422: %s", rr.Code, rr.Body.String())
+			}
+			if got := rr.Header().Get("Content-Language"); got != tt.lang {
+				t.Errorf("Content-Language = %q, want %q", got, tt.lang)
+			}
+			var resp validateResponse
+			if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if len(resp.Files) != 1 {
+				t.Fatalf("files = %+v", resp.Files)
+			}
+			f := resp.Files[0]
+			want := []validateProblem{
+				{Code: "enum", Line: 4, Path: "teams[0].permission", Message: tt.message},
+				{Code: "unique", Line: 5, Path: "teams[1].slug"},
+			}
+			if len(f.Problems) != 2 || f.Problems[0] != want[0] ||
+				f.Problems[1].Code != want[1].Code || f.Problems[1].Line != want[1].Line || f.Problems[1].Path != want[1].Path {
+				t.Fatalf("problems = %+v, want %+v", f.Problems, want)
+			}
+			if len(f.Issues) != 2 || !strings.Contains(f.Issues[0], "`teams[0].permission`") || !strings.HasSuffix(f.Issues[0], tt.message) {
+				t.Fatalf("issues = %q, want one line per problem, with its field", f.Issues)
+			}
+		})
+	}
+}

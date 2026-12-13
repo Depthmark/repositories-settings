@@ -38,7 +38,7 @@ branches:
 
 ## Champs {#fields}
 
-`branches` est une liste d'au moins une entrée.
+`branches` est une liste d'au moins une entrée, chacune avec son propre `pattern`.
 
 | Champ | Type | Valeurs |
 | ----- | ---- | ------- |

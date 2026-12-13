@@ -18,6 +18,7 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
 	"github.com/Depthmark/repositories-settings/internal/logger"
 	"github.com/Depthmark/repositories-settings/internal/reconciler"
+	"github.com/Depthmark/repositories-settings/internal/yamlstrict"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -69,7 +70,9 @@ func apiRequest(path, bearer, body string) *http.Request {
 func TestAPIErrors_AnswerJSONWithCodeAndHelp(t *testing.T) {
 	const secret = "token ghs_leaky"
 	invalid := func(context.Context, config.Repo, string) (*config.Resolution, error) {
-		return nil, &config.ValidationError{File: ".github/settings/repo.yml", Issues: []string{secret}}
+		return nil, &config.ValidationError{File: ".github/settings/repo.yml", Problems: []yamlstrict.Problem{
+			{Code: yamlstrict.CodeEnum, Line: 3, Path: "repository.visibility", Args: []string{secret, "public"}},
+		}}
 	}
 	broken := func(context.Context, config.Repo, string) (*config.Resolution, error) {
 		return nil, errors.New("settings store said: " + secret)

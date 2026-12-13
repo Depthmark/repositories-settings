@@ -21,7 +21,7 @@ webhooks:
 
 ## Fields {#fields}
 
-`webhooks` is a list of at least one webhook.
+`webhooks` is a list of at least one webhook, each with its own `url`.
 
 | Field | Type | Values |
 | ----- | ---- | ------ |

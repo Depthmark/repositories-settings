@@ -23,7 +23,7 @@ teams:
 
 ## Fields {#fields}
 
-`teams` is a list of at least one team.
+`teams` is a list of at least one team, each with its own `slug`.
 
 | Field | Type | Values |
 | ----- | ---- | ------ |

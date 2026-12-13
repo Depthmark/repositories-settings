@@ -1,8 +1,12 @@
 package config
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Depthmark/repositories-settings/internal/yamlstrict"
 )
 
 // A misspelled field is the single most common config-as-code mistake.
@@ -11,14 +15,9 @@ func TestLoadFromMap_RejectsUnknownField(t *testing.T) {
 	_, err := LoadFromMap(map[string][]byte{
 		"repo.yml": []byte("_version: 1\nrepository:\n  has_issue: true\n"),
 	})
-	if err == nil {
-		t.Fatal("expected an error for a misspelled field")
-	}
-	if !strings.Contains(err.Error(), "has_issue") {
-		t.Errorf("error must name the offending field, got: %v", err)
-	}
-	if !strings.Contains(err.Error(), "unknown field") {
-		t.Errorf("error must say what kind of problem it is, got: %v", err)
+	got := short(problemsIn(t, err, "repo.yml"))
+	if !slices.Equal(got, []string{"3 repository.has_issue unknown_field"}) {
+		t.Fatalf("problems = %v, want the misspelled field named with its line", got)
 	}
 }
 
@@ -28,15 +27,8 @@ func TestLoadFromMap_ReportsEachUnknownFieldSeparately(t *testing.T) {
 	_, err := LoadFromMap(map[string][]byte{
 		"repo.yml": []byte("_version: 1\nrepository:\n  has_issue: true\n  has_wikis: true\n  privat: true\n"),
 	})
-	if err == nil {
-		t.Fatal("expected an error")
-	}
-	var ve *ValidationError
-	if !asValidationError(err, &ve) {
-		t.Fatalf("expected *ValidationError, got %T: %v", err, err)
-	}
-	if len(ve.Issues) != 3 {
-		t.Fatalf("expected one issue per unknown field, got %d: %v", len(ve.Issues), ve.Issues)
+	if got := problemsIn(t, err, "repo.yml"); len(got) != 3 {
+		t.Fatalf("expected one problem per unknown field, got %d: %v", len(got), got)
 	}
 }
 
@@ -44,8 +36,8 @@ func TestLoadFromMap_RejectsMultipleDocuments(t *testing.T) {
 	_, err := LoadFromMap(map[string][]byte{
 		"repo.yml": []byte("_version: 1\nrepository:\n  has_issues: true\n---\n_version: 1\n"),
 	})
-	if err == nil || !strings.Contains(err.Error(), "multiple YAML documents") {
-		t.Fatalf("expected a multi-document rejection, got: %v", err)
+	if got := short(problemsIn(t, err, "repo.yml")); !slices.Equal(got, []string{"4  documents"}) {
+		t.Fatalf("expected a multi-document rejection at the --- line, got: %v", got)
 	}
 }
 
@@ -62,7 +54,7 @@ func TestLoadFromMap_EmptyFileIsUnmanaged(t *testing.T) {
 
 func TestLoadFromMap_UnknownFileNames(t *testing.T) {
 	_, err := LoadFromMap(map[string][]byte{"reposettings.yml": []byte("_version: 1\n")})
-	if err == nil || !strings.Contains(err.Error(), "unknown settings file") {
+	if got := problemsIn(t, err, "reposettings.yml"); len(got) != 1 || got[0].Code != CodeUnknownFile {
 		t.Fatalf("expected unknown-file rejection, got: %v", err)
 	}
 }
@@ -106,25 +98,45 @@ func TestValidate_UnsupportedFieldsAreReported(t *testing.T) {
 			if !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "not supported yet") {
 				t.Fatalf("expected a 'not supported yet' issue naming %q, got: %v", tc.want, err)
 			}
+			if !slices.ContainsFunc(problemsIn(t, err, tc.file), func(p yamlstrict.Problem) bool {
+				return p.Code == yamlstrict.CodeUnsupported && strings.HasSuffix(p.Path, tc.want)
+			}) {
+				t.Fatalf("expected an unsupported problem at %s, got: %v", tc.want, err)
+			}
 		})
 	}
 }
 
-func asValidationError(err error, target **ValidationError) bool {
-	type unwrapper interface{ Unwrap() []error }
-	if ve, ok := err.(*ValidationError); ok {
-		*target = ve
-		return true
-	}
-	if j, ok := err.(unwrapper); ok {
-		for _, leaf := range j.Unwrap() {
-			if ve, ok := leaf.(*ValidationError); ok {
-				*target = ve
-				return true
-			}
+// problemsIn returns the problems err reports for file, failing the
+// test when err holds no ValidationError for it.
+func problemsIn(t *testing.T, err error, file string) []yamlstrict.Problem {
+	t.Helper()
+	for _, leaf := range leaves(err) {
+		if ve, ok := leaf.(*ValidationError); ok && ve.File == file {
+			return ve.Problems
 		}
 	}
-	return false
+	t.Fatalf("no ValidationError for %s in %v", file, err)
+	return nil
+}
+
+func leaves(err error) []error {
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		return j.Unwrap()
+	}
+	if err == nil {
+		return nil
+	}
+	return []error{err}
+}
+
+// short renders problems as "line path code" for compact comparison.
+func short(problems []yamlstrict.Problem) []string {
+	out := make([]string, len(problems))
+	for i, p := range problems {
+		out[i] = fmt.Sprintf("%d %s %s", p.Line, p.Path, p.Code)
+	}
+	return out
 }
 
 // The three protection fields GitHub resets when a PUT omits them load
@@ -146,7 +158,7 @@ func TestLoadFromMap_BranchLockAndCreationFields(t *testing.T) {
 	_, err = LoadFromMap(map[string][]byte{
 		"branches.yml": []byte("_version: 1\nbranches:\n  - pattern: main\n    lock_branch: \"maybe\"\n"),
 	})
-	if err == nil || !strings.Contains(err.Error(), "line 4: branches[0].lock_branch") {
+	if err == nil || !strings.Contains(err.Error(), "line 4: `branches[0].lock_branch`") {
 		t.Fatalf("a non-boolean must be refused with its line and field, got: %v", err)
 	}
 }

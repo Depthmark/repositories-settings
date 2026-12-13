@@ -90,16 +90,24 @@ func goldenComments(lang catalog.Language) map[string]string {
 	}}, lang)
 	out["apply-nothing"] = formatApplyReport(&reconciler.Report{}, lang)
 	out["config-error"] = formatConfigErrors(errors.Join(
-		&config.ValidationError{File: ".github/settings/repo.yml", Issues: []string{
-			"line 3: repository.has_wiki must be true or false (got \"yes\")",
-			"repository.visibility: unknown value \"secret\"",
-		}},
-		errors.New("reading .github/settings/teams.yml: 404 Not Found"),
+		goldenConfigError("repo.yml", "_version: 1\nrepository:\n  has_wiki: yes\n  visibility: secret\n  has_issue: true\n"),
+		goldenConfigError("teams.yml", "_version: 1\nteams:\n  - slug: platform\n    permission: push\n  - slug: platform\n  - slug: ci\n    permission: \"`@octocat` owner\"\n"),
+		errors.New("reading .github/settings/variables.yml: 404 Not Found"),
 	), lang)
 	out["refusal-permission-too-low"] = formatPermissionTooLow("octocat", "triage", lang)
 	out["refusal-permission-unchecked"] = formatPermissionUnchecked("octocat", lang)
 	out["help"] = HelpMarkdown("repo-settings", lang)
 	return out
+}
+
+// goldenConfigError is what the loader reports for one real file, so the
+// golden comment shows the engine's own issues, not hand-written ones.
+func goldenConfigError(name, content string) error {
+	_, err := config.LoadFromMap(map[string][]byte{name: []byte(content)})
+	if err == nil {
+		panic(name + " must not load")
+	}
+	return err
 }
 
 // TestComments_MatchGoldenFiles pins every PR comment body in every
