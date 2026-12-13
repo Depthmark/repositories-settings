@@ -58,20 +58,60 @@ func TestDecode_RefusesEachUnknownField(t *testing.T) {
 }
 
 func TestDecode_RefusesMultipleDocuments(t *testing.T) {
-	got := short(problemsOf[doc](t, "_version: 1\n---\n_version: 1\n"))
-	if !slices.Equal(got, []string{"2::documents"}) { // the --- line
-		t.Fatalf("problems = %v", got)
+	// A null first document does not make the file empty: the second
+	// one is still refused.
+	for _, in := range []string{"_version: 1\n---\n_version: 1\n", "~\n---\n_version: 1\n"} {
+		got := short(problemsOf[doc](t, in))
+		if !slices.Equal(got, []string{"2::documents"}) { // the --- line
+			t.Errorf("Decode(%q): problems = %v", in, got)
+		}
 	}
 }
 
 // Emptiness is a distinct outcome, not an error: callers decide what it
-// means, and for settings files it means "unmanaged".
+// means, and for settings files it means "unmanaged". A document that
+// holds only a null says no more than an empty one.
 func TestDecode_EmptyDocumentIsItsOwnSignal(t *testing.T) {
-	for _, in := range []string{"", "   \n", "# just a comment\n"} {
-		var d doc
-		if err := Decode([]byte(in), &d); !errors.Is(err, ErrEmpty) {
-			t.Errorf("Decode(%q) = %v, want ErrEmpty", in, err)
-		}
+	tests := []struct{ name, in string }{
+		{"no input", ""},
+		{"blank", "   \n"},
+		{"a comment", "# just a comment\n"},
+		{"a lone document start", "---\n"},
+		{"a tilde", "~\n"},
+		{"null", "null\n"},
+		{"Null", "Null\n"},
+		{"a document start and a tilde", "--- ~\n"},
+		{"a document start and null", "--- null\n"},
+		{"an anchored null", "&a ~\n"},
+		{"a document end", "---\n...\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var d doc
+			if err := Decode([]byte(tt.in), &d); !errors.Is(err, ErrEmpty) {
+				t.Errorf("Decode(%q) = %v, want ErrEmpty", tt.in, err)
+			}
+		})
+	}
+}
+
+// An empty mapping, or a null quoted as a string, is a document: its
+// rules still apply.
+func TestDecode_EmptyMappingIsNotEmpty(t *testing.T) {
+	type required struct {
+		Version int `yaml:"_version" check:"required"`
+	}
+	tests := []struct{ name, in, want string }{
+		{"an empty mapping", "{}\n", "1:_version:required"},
+		{"a quoted tilde", "\"~\"\n", "1::type"},
+		{"a tagged string", "!!str null\n", "1::type"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := short(problemsOf[required](t, tt.in)); !slices.Equal(got, []string{tt.want}) {
+				t.Errorf("problems = %v, want [%s]", got, tt.want)
+			}
+		})
 	}
 }
 

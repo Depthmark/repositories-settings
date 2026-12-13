@@ -33,7 +33,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ErrEmpty reports a document with no content. Callers decide what an
+// ErrEmpty reports a document with no content: no input, only comments,
+// or only a null, written `---`, `~` or `null`. Callers decide what an
 // empty file means; for settings files it means "unmanaged", and the
 // caller must NOT apply the zero-valued envelope — doing so would turn
 // an empty collaborators.yml into "remove every collaborator".
@@ -163,7 +164,8 @@ func Problems(err error) []Problem {
 // when the document meets every rule of destination's type: no field the
 // type lacks, no key twice, every value of its field's kind, booleans
 // written true or false, and every `check` tag met. It returns an *Error
-// listing every problem, ErrEmpty when the document holds nothing, and
+// listing every problem, ErrEmpty when the document holds nothing or
+// only a null, and
 // any other error only for a `check` tag it cannot read, which Lint
 // catches in tests.
 func Decode(data []byte, destination any) error {
@@ -184,6 +186,9 @@ func Decode(data []byte, destination any) error {
 	if !errors.Is(err, io.EOF) {
 		return &Error{Problems: decodeProblems(err)}
 	}
+	if isNullDocument(&doc) {
+		return ErrEmpty
+	}
 
 	problems, err := check(&doc, reflect.TypeOf(destination))
 	if err != nil {
@@ -201,6 +206,19 @@ func Decode(data []byte, destination any) error {
 		return &Error{Problems: decodeProblems(err)}
 	}
 	return nil
+}
+
+// isNullDocument reports a document whose root is a null. The walk
+// reads a null as an unset field and finds nothing wrong, and the decode
+// leaves destination zero, so without this check `~` would load as a
+// settings file that manages its resource with nothing in it: an apply
+// would delete every entry, and an org policy would be lifted.
+func isNullDocument(doc *yaml.Node) bool {
+	if len(doc.Content) == 0 {
+		return true
+	}
+	root := resolve(doc.Content[0])
+	return root != nil && isNull(root)
 }
 
 // decodeProblems turns a yaml.v3 error into syntax problems, one per

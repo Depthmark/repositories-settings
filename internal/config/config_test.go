@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 )
 
@@ -43,6 +44,28 @@ teams:
 	}
 	if s.Teams == nil || s.Teams.Teams[0].Slug != "platform" {
 		t.Fatalf("teams: %+v", s.Teams)
+	}
+}
+
+// A file holding only a null says no more than an empty one: its
+// resource stays unmanaged. Loaded as an envelope instead, `~` in
+// collaborators.yml would remove every collaborator.
+func TestLoadFromMap_NullDocumentManagesNothing(t *testing.T) {
+	nothing, err := LoadFromMap(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range FileNames {
+		for _, doc := range []string{"~\n", "---\n", "null\n"} {
+			got, err := LoadFromMap(map[string][]byte{name: []byte(doc)})
+			if err != nil {
+				t.Errorf("%s holding %q: %v, want it unmanaged", name, doc, err)
+				continue
+			}
+			if !reflect.DeepEqual(got, nothing) {
+				t.Errorf("%s holding %q manages %+v, want nothing", name, doc, *got)
+			}
+		}
 	}
 }
 
