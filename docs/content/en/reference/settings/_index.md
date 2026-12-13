@@ -44,8 +44,8 @@ the same files as organization defaults, plus `policy.yml` and
    never write is not managed. A list you write is authoritative: GitHub
    items missing from it are deleted, unless the file's page says otherwise.
    [What it manages](../../concepts/what-is-managed/) explains both rules.
-5. **An empty file is the same as no file.** It manages nothing; it does not
-   delete everything.
+5. **An empty file is the same as no file.** So is a file holding only `~`,
+   `null` or `---`. It manages nothing; it does not delete everything.
 
 ## Check a file {#check-a-file}
 

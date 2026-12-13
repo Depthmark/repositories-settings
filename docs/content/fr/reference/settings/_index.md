@@ -46,8 +46,8 @@ les mêmes fichiers comme valeurs par défaut de l'organisation, plus
    écrivez fait autorité : les éléments GitHub qui en manquent sont
    supprimés, sauf si la page du fichier dit autre chose.
    [Ce qu'il gère](../../concepts/what-is-managed/) explique les deux règles.
-5. **Un fichier vide équivaut à aucun fichier.** Il ne gère rien ; il ne
-   supprime pas tout.
+5. **Un fichier vide équivaut à aucun fichier.** Un fichier qui ne contient
+   que `~`, `null` ou `---` aussi. Il ne gère rien ; il ne supprime pas tout.
 
 ## Vérifier un fichier {#check-a-file}
 

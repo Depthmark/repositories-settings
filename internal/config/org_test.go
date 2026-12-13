@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+
+	"github.com/Depthmark/repositories-settings/internal/yamlstrict"
 )
 
 // mapFetcher serves files from an in-memory "repo/path" map.
@@ -36,6 +38,30 @@ func TestLoadAdmin_EmptyRepoIsNotAnError(t *testing.T) {
 	}
 	if layer.Policy != (AdminPolicy{}) || len(layer.Suborgs) != 0 {
 		t.Fatalf("expected an empty layer, got %+v", layer)
+	}
+}
+
+// The org layer fails closed: an admin file holding nothing, or only a
+// null, is refused as required, so emptying policy.yml cannot lift the
+// policy and emptying suborgs.yml cannot drop every tier.
+func TestLoadAdmin_NullAdminFileFailsClosed(t *testing.T) {
+	tests := []struct{ name, file, key, doc string }{
+		{"empty policy", AdminPolicyPath, "policy", ""},
+		{"tilde policy", AdminPolicyPath, "policy", "~\n"},
+		{"lone document start policy", AdminPolicyPath, "policy", "---\n"},
+		{"null suborgs", SuborgIndexPath, "suborgs", "null\n"},
+		{"lone document start suborgs", SuborgIndexPath, "suborgs", "---\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &mapFetcher{files: map[string]string{"acme/.github/" + tt.file: tt.doc}}
+			_, err := LoadAdmin(context.Background(), f, Repo{Owner: "acme", Name: ".github"}, "")
+			var ve *ValidationError
+			if !errors.As(err, &ve) || ve.File != tt.file || len(ve.Problems) != 1 ||
+				ve.Problems[0].Code != yamlstrict.CodeRequired || ve.Problems[0].Path != tt.key {
+				t.Fatalf("got %v, want %s refused with %q required", err, tt.file, tt.key)
+			}
+		})
 	}
 }
 
