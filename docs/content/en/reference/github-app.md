@@ -36,7 +36,7 @@ shows how to create the App from it.
 | Event           | Action(s)                                | Effect                                                       |
 | --------------- | ---------------------------------------- | ------------------------------------------------------------ |
 | `push`          | (any)                                    | Reconcile when, and only when, the pushed ref is the repository's default branch |
-| `pull_request`  | `opened`, `synchronize`, `reopened`      | Into the default branch only: the `repo-settings` check, and a dry run + sticky diff/error comment when it changes `.github/settings/` |
+| `pull_request`  | `opened`, `synchronize`, `reopened`      | Into the default branch only: the `repo-settings` check, and a dry run + sticky diff/error comment when it changes `.github/settings/`, if its head is a branch of the repository and its author has write, maintain or admin; otherwise a `neutral` check that reads no live setting |
 | `pull_request`  | `closed` (merged only)                   | Reconcile the repository's current default branch            |
 | `issue_comment` | `created` (PRs only)                     | Parse `@repo-settings <verb>` and dispatch the command       |
 | `check_run`     | `rerequested` (`repo-settings` only)     | Review the pull request again, as its `pull_request` event did |

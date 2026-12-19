@@ -13,7 +13,9 @@ from its webhooks:
 2. Open a pull request that adds or edits `.github/settings/*.yml`. The
    App dry-runs the pull request head, posts the planned changes, or the
    validation errors, as a sticky comment, and reports the verdict as the
-   `repo-settings` check.
+   `repo-settings` check. A pull request from a fork, or opened by a user
+   below write permission, gets no dry run and no comment: its check is
+   `neutral`, so review its changes yourself.
 3. Merge it. The push to the default branch applies the configuration.
    Use the [PR commands](../../reference/pr-commands/) to refresh the diff
    or re-apply without a new commit.
@@ -63,7 +65,7 @@ default branch:
 | Conclusion | When |
 | ---------- | ---- |
 | `success`  | The pull request changes nothing under `.github/settings/`, or its settings already match GitHub |
-| `neutral`  | Its settings apply changes on merge |
+| `neutral`  | Its settings apply changes on merge, or it got no dry run: it comes from a fork, or its author has less than write permission |
 | `failure`  | Its settings are invalid, a section cannot apply, org policy refuses them, or the dry run could not finish |
 
 A ruleset that requires the check lets a pull request merge on `success`

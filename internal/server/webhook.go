@@ -38,13 +38,22 @@ type genericPayload struct {
 			Login string `json:"login"`
 		} `json:"owner"`
 		Name          string `json:"name"`
+		FullName      string `json:"full_name"`
 		DefaultBranch string `json:"default_branch"`
 	} `json:"repository"`
 	PullRequest struct {
 		Number int `json:"number"`
-		Head   struct {
+		User   struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		Head struct {
 			Ref string `json:"ref"`
 			SHA string `json:"sha"`
+			// Repo is the repository the head lives in: a fork's for a
+			// pull request from a fork, and null once that fork is deleted.
+			Repo *struct {
+				FullName string `json:"full_name"`
+			} `json:"repo"`
 		} `json:"head"`
 		Base struct {
 			Ref string `json:"ref"`
@@ -175,12 +184,17 @@ func (h *webhookHandler) handlePullRequest(w http.ResponseWriter, ctx context.Co
 			writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": "pull request not into the default branch"})
 			return
 		}
+		headRepo := ""
+		if p.PullRequest.Head.Repo != nil {
+			headRepo = p.PullRequest.Head.Repo.FullName
+		}
 		h.reviewPullRequest(w, ctx, repo, prTarget{
 			Number:      p.PullRequest.Number,
 			HeadSHA:     p.PullRequest.Head.SHA,
 			IntoDefault: true,
 			// An opened pull request has no sticky comment yet.
 			MayHaveComment: p.Action != "opened",
+			Trust:          &prTrust{Author: p.PullRequest.User.Login, HeadRepo: headRepo, BaseRepo: p.Repository.FullName},
 		}, reviewChanges)
 	case "closed":
 		if !p.PullRequest.Merged {
@@ -309,6 +323,20 @@ type prTarget struct {
 	// comment from an earlier head, which a head that no longer changes
 	// settings must rewrite.
 	MayHaveComment bool
+	// Trust, when set, is checked before a pull request that changes
+	// settings reads any live state. The pull_request event sets it; a
+	// re-run of the check needs write access on GitHub's side.
+	Trust *prTrust
+}
+
+// prTrust is what decides whether a pull request may be dry-run: who
+// opened it, and where its head lives.
+type prTrust struct {
+	// Author is the login that opened the pull request.
+	Author string
+	// HeadRepo and BaseRepo are owner/name of the head's repository, empty
+	// when GitHub sent none, and of the repository the pull request is in.
+	HeadRepo, BaseRepo string
 }
 
 // reviewMode says whether a pull request that changes no settings still
@@ -351,6 +379,9 @@ func (h *webhookHandler) reviewPullRequest(w http.ResponseWriter, ctx context.Co
 			check.off = true
 		}
 	}
+	if pr.Trust != nil && !h.trusted(w, ctx, repo, pr, check) {
+		return
+	}
 	check.start(ctx)
 
 	res, err := h.deps.Settings(ctx, repo, pr.HeadSHA)
@@ -387,6 +418,51 @@ func (h *webhookHandler) reviewPullRequest(w http.ResponseWriter, ctx context.Co
 	conclusion, title := checkVerdict(rep, lang)
 	check.finish(ctx, conclusion, title, body, commentURL(comment))
 	writeJSON(w, http.StatusOK, rep)
+}
+
+// trusted reports whether pr may be dry-run: its head is a branch of
+// repo, and its author holds write, maintain or admin there. Otherwise it
+// finishes the check neutral from the payload alone, writes the reason and
+// returns false: nothing live is read and no comment is posted, so nobody
+// outside the repository can make the bot publish its live settings. A
+// failed permission lookup fails the check with its trace ID instead, never
+// falling back to the payload's author_association, so an outage neither
+// widens who gets a dry run nor passes a required check; a re-run, which
+// needs write access, reviews the pull request.
+func (h *webhookHandler) trusted(w http.ResponseWriter, ctx context.Context, repo config.Repo, pr prTarget, check *prCheck) bool {
+	lang := h.deps.Language
+	t := pr.Trust
+	base := t.BaseRepo
+	if base == "" {
+		base = repo.String()
+	}
+	if t.HeadRepo == "" || !strings.EqualFold(t.HeadRepo, base) {
+		h.notReviewed(w, ctx, repo, pr, check, "pull request from a fork", lang.Text(catalog.CheckTitleNotReviewedFork))
+		return false
+	}
+	perm, err := h.deps.Client.CollaboratorPermission(ctx, repo, t.Author)
+	if err != nil {
+		h.deps.Logger.Warn("dry run skipped: permission lookup failed",
+			"repo", repo.String(), "pr", pr.Number, "user", t.Author,
+			"status", ghclient.StatusCode(err), "err", err)
+		check.unfinished(ctx)
+		h.fail(w, ctx, err)
+		return false
+	}
+	if !CanApply(perm) {
+		h.notReviewed(w, ctx, repo, pr, check, "author below write permission", lang.Text(catalog.CheckTitleNotReviewedAuthor))
+		return false
+	}
+	return true
+}
+
+// notReviewed finishes the check of a pull request trusted refused, and
+// answers the delivery with the reason.
+func (h *webhookHandler) notReviewed(w http.ResponseWriter, ctx context.Context, repo config.Repo, pr prTarget, check *prCheck, reason, title string) {
+	h.deps.Logger.Info("dry run skipped",
+		"repo", repo.String(), "pr", pr.Number, "user", pr.Trust.Author, "reason", reason)
+	check.finish(ctx, conclusionNeutral, title, h.deps.Language.Text(catalog.CheckNotReviewedDetail), "")
+	writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": reason})
 }
 
 // noSettingsChanges answers a pull request whose head changes no settings.

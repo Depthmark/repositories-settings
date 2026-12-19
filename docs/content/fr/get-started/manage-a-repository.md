@@ -13,7 +13,10 @@ partir de ses webhooks :
 2. Ouvrez une demande de tirage qui ajoute ou modifie `.github/settings/*.yml`.
    L'App lance une simulation sur la tête de la demande de tirage, publie
    les changements prévus, ou les erreurs de validation, dans un commentaire
-   épinglé, et rend son verdict dans la vérification `repo-settings`.
+   épinglé, et rend son verdict dans la vérification `repo-settings`. Une
+   demande de tirage depuis un fork, ou ouverte par un utilisateur sous la
+   permission write, n'a ni simulation ni commentaire : sa vérification est
+   `neutral`, examinez donc ses changements vous-même.
 3. Fusionnez-la. La poussée vers la branche par défaut applique la
    configuration. Utilisez les [commandes de PR](../../reference/pr-commands/)
    pour rafraîchir le diff ou réappliquer sans nouveau commit.
@@ -64,7 +67,7 @@ vers la branche par défaut :
 | Conclusion | Quand |
 | ---------- | ----- |
 | `success`  | La demande de tirage ne modifie rien sous `.github/settings/`, ou ses paramètres correspondent déjà à GitHub |
-| `neutral`  | Ses paramètres appliquent des changements à la fusion |
+| `neutral`  | Ses paramètres appliquent des changements à la fusion, ou elle n'a pas eu de simulation : elle vient d'un fork, ou son auteur a moins que la permission write |
 | `failure`  | Ses paramètres sont invalides, une section ne peut pas s'appliquer, la politique de l'organisation les refuse, ou la simulation n'a pas pu se terminer |
 
 Un ruleset qui exige la vérification laisse fusionner une demande de tirage
