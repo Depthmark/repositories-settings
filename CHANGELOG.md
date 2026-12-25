@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.1](https://github.com/Depthmark/repositories-settings/compare/v0.1.0...v0.1.1) (2026-12-25)
+
+
+### Features
+
+* add the helm chart ([#44](https://github.com/Depthmark/repositories-settings/issues/44)) ([3428632](https://github.com/Depthmark/repositories-settings/commit/34286324b0e5c32c04302797bba77413b22f97bc))
+
+
+### Bug Fixes
+
+* dry-run only pull requests from trusted author ([#41](https://github.com/Depthmark/repositories-settings/issues/41)) ([71c8434](https://github.com/Depthmark/repositories-settings/commit/71c8434cc32b5ceb5df07f779f06cacbeb8c9a55))
+
 ## [0.1.0](https://github.com/Depthmark/repositories-settings/compare/v0.0.2...v0.1.0) (2026-12-13)
 
 
