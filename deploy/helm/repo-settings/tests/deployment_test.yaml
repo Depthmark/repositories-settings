@@ -1,0 +1,773 @@
+suite: Deployment
+templates:
+  - deployment.yaml
+  - secret.yaml
+  - configmap.yaml
+release:
+  name: test
+  namespace: repo-settings
+values:
+  - ../ci/default-values.yaml
+tests:
+  # -------------------------------------------------------------------------
+  # Basic rendering
+  # -------------------------------------------------------------------------
+  - it: should render a Deployment
+    template: deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: test-repo-settings
+
+  - it: should include standard labels
+    template: deployment.yaml
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: repo-settings
+            app.kubernetes.io/instance: test
+            app.kubernetes.io/managed-by: Helm
+
+  - it: should include selector labels
+    template: deployment.yaml
+    asserts:
+      - isSubset:
+          path: spec.selector.matchLabels
+          content:
+            app.kubernetes.io/name: repo-settings
+            app.kubernetes.io/instance: test
+
+  # -------------------------------------------------------------------------
+  # Replicas / HPA interaction
+  # -------------------------------------------------------------------------
+  - it: should default to 2 replicas
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+
+  - it: should set replicas when configured
+    template: deployment.yaml
+    set:
+      replicaCount: 3
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+
+  - it: should omit replicas when autoscaling is enabled
+    template: deployment.yaml
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - isNull:
+          path: spec.replicas
+
+  # -------------------------------------------------------------------------
+  # Container image
+  # -------------------------------------------------------------------------
+  - it: should default image tag to appVersion
+    template: deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "ghcr.io/depthmark/repositories-settings:.+"
+
+  - it: should use custom image tag
+    template: deployment.yaml
+    set:
+      image.tag: v1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: "ghcr.io/depthmark/repositories-settings:v1.2.3"
+
+  - it: should omit registry prefix when empty
+    template: deployment.yaml
+    set:
+      image.registry: ""
+      image.repository: my-registry.io/repo-settings
+      image.tag: latest
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: "my-registry.io/repo-settings:latest"
+
+  - it: should use correct pull policy
+    template: deployment.yaml
+    set:
+      image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  # -------------------------------------------------------------------------
+  # Environment variables — credentials wired from Secret
+  # -------------------------------------------------------------------------
+  - it: should source APP_ID from generated Secret
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: APP_ID
+            valueFrom:
+              secretKeyRef:
+                name: test-repo-settings
+                key: APP_ID
+
+  - it: should source WEBHOOK_SECRET and PRIVATE_KEY from Secret
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WEBHOOK_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: test-repo-settings
+                key: WEBHOOK_SECRET
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PRIVATE_KEY
+            valueFrom:
+              secretKeyRef:
+                name: test-repo-settings
+                key: PRIVATE_KEY
+
+  - it: should reference existing Secret when configured
+    template: deployment.yaml
+    set:
+      app.existingSecret: my-creds
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: APP_ID
+            valueFrom:
+              secretKeyRef:
+                name: my-creds
+                key: APP_ID
+
+  # -------------------------------------------------------------------------
+  # /metrics bearer token. An existing Secret is read for it only once
+  # existingSecretKeys.metricsToken names the key, so a Secret made before
+  # the token existed never gets a secretKeyRef to a key it lacks.
+  # -------------------------------------------------------------------------
+  # -------------------------------------------------------------------------
+  # Second webhook secret during a rotation. Opt-in for an existing Secret,
+  # like the metrics token.
+  # -------------------------------------------------------------------------
+  - it: should not set WEBHOOK_SECRET_NEXT outside a rotation
+    template: deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WEBHOOK_SECRET_NEXT
+          any: true
+
+  - it: should source WEBHOOK_SECRET_NEXT from the generated Secret
+    template: deployment.yaml
+    set:
+      app.webhookSecretNext: next-secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WEBHOOK_SECRET_NEXT
+            valueFrom:
+              secretKeyRef:
+                name: test-repo-settings
+                key: WEBHOOK_SECRET_NEXT
+
+  - it: should read no second webhook secret from an existing Secret by default
+    template: deployment.yaml
+    set:
+      app.existingSecret: my-creds
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WEBHOOK_SECRET_NEXT
+          any: true
+
+  - it: should read the second webhook secret from an existing Secret once its key is named
+    template: deployment.yaml
+    set:
+      app.existingSecret: my-creds
+      app.existingSecretKeys.webhookSecretNext: webhook-secret-next
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WEBHOOK_SECRET_NEXT
+            valueFrom:
+              secretKeyRef:
+                name: my-creds
+                key: webhook-secret-next
+
+  - it: should not set METRICS_AUTH_TOKEN without a metrics token
+    template: deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: METRICS_AUTH_TOKEN
+          any: true
+
+  - it: should source METRICS_AUTH_TOKEN from the generated Secret
+    template: deployment.yaml
+    set:
+      app.metricsToken: metrics-token
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: METRICS_AUTH_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: test-repo-settings
+                key: METRICS_AUTH_TOKEN
+
+  - it: should read no metrics token from an existing Secret by default
+    template: deployment.yaml
+    set:
+      app.existingSecret: my-creds
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: METRICS_AUTH_TOKEN
+          any: true
+
+  - it: should read the metrics token from an existing Secret once its key is named
+    template: deployment.yaml
+    set:
+      app.existingSecret: my-creds
+      app.existingSecretKeys.metricsToken: metrics-auth-token
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: METRICS_AUTH_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: my-creds
+                key: metrics-auth-token
+
+  - it: should honour metricsToken in existingSecretOptionalKeys over a named key
+    template: deployment.yaml
+    set:
+      app.existingSecret: my-creds
+      app.existingSecretKeys.metricsToken: metrics-auth-token
+      app.existingSecretOptionalKeys:
+        - apiToken
+        - metricsToken
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: METRICS_AUTH_TOKEN
+          any: true
+
+  - it: should render extra env vars
+    template: deployment.yaml
+    set:
+      extraEnv:
+        - name: LOG_LEVEL
+          value: debug
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOG_LEVEL
+            value: debug
+
+  # Non-secret configuration moved to the ConfigMap so a change to it rolls
+  # the Deployment through checksum/config.
+  - it: should not set DISABLED_RESOURCES when list is empty
+    template: configmap.yaml
+    asserts:
+      - isNull:
+          path: data.DISABLED_RESOURCES
+
+  - it: should join app.disabledResources into DISABLED_RESOURCES
+    template: configmap.yaml
+    set:
+      app.disabledResources:
+        - pages
+        - secrets
+        - deploy-keys
+    asserts:
+      - equal:
+          path: data.DISABLED_RESOURCES
+          value: "pages,secrets,deploy-keys"
+
+  # -------------------------------------------------------------------------
+  # Ports
+  # -------------------------------------------------------------------------
+  - it: should expose the http port
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: http
+            containerPort: 8080
+            protocol: TCP
+
+  - it: should use custom target port
+    template: deployment.yaml
+    set:
+      service.targetPort: 9090
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: http
+            containerPort: 9090
+            protocol: TCP
+
+  # -------------------------------------------------------------------------
+  # Health probes
+  # -------------------------------------------------------------------------
+  - it: should configure startup probe on /readyz
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /readyz
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.port
+          value: http
+
+  - it: should configure liveness probe on /healthz
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.port
+          value: http
+
+  - it: should configure readiness probe on /readyz
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /readyz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.port
+          value: http
+
+  - it: should disable startup probe when set
+    template: deployment.yaml
+    set:
+      probes.startup.enabled: false
+    asserts:
+      - isNull:
+          path: spec.template.spec.containers[0].startupProbe
+
+  - it: should disable liveness probe when set
+    template: deployment.yaml
+    set:
+      probes.liveness.enabled: false
+    asserts:
+      - isNull:
+          path: spec.template.spec.containers[0].livenessProbe
+
+  - it: should disable readiness probe when set
+    template: deployment.yaml
+    set:
+      probes.readiness.enabled: false
+    asserts:
+      - isNull:
+          path: spec.template.spec.containers[0].readinessProbe
+
+  - it: should use custom liveness probe settings
+    template: deployment.yaml
+    set:
+      probes.liveness.initialDelaySeconds: 30
+      probes.liveness.periodSeconds: 60
+      probes.liveness.timeoutSeconds: 5
+      probes.liveness.failureThreshold: 5
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.initialDelaySeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.periodSeconds
+          value: 60
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.timeoutSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.failureThreshold
+          value: 5
+
+  # -------------------------------------------------------------------------
+  # Security context
+  # -------------------------------------------------------------------------
+  - it: should set pod security context
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 10001
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 10001
+
+  - it: should set container security context
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - contains:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          content: "ALL"
+
+  # -------------------------------------------------------------------------
+  # Resources
+  # -------------------------------------------------------------------------
+  - it: should set default resource requests and limits
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 50m
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.memory
+          value: 128Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+          value: 200m
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 256Mi
+
+  - it: should override resources
+    template: deployment.yaml
+    set:
+      resources:
+        limits:
+          cpu: 500m
+          memory: 512Mi
+        requests:
+          cpu: 100m
+          memory: 256Mi
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+          value: 500m
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.memory
+          value: 256Mi
+
+  # -------------------------------------------------------------------------
+  # Service account
+  # -------------------------------------------------------------------------
+  - it: should use generated service account name
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: test-repo-settings
+
+  - it: should use custom service account name
+    template: deployment.yaml
+    set:
+      serviceAccount.name: custom-sa
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: custom-sa
+
+  # -------------------------------------------------------------------------
+  # Scheduling
+  # -------------------------------------------------------------------------
+  - it: should set node selector when provided
+    template: deployment.yaml
+    set:
+      nodeSelector:
+        kubernetes.io/os: linux
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            kubernetes.io/os: linux
+
+  - it: should set tolerations when provided
+    template: deployment.yaml
+    set:
+      tolerations:
+        - key: dedicated
+          operator: Equal
+          value: repo-settings
+          effect: NoSchedule
+    asserts:
+      - contains:
+          path: spec.template.spec.tolerations
+          content:
+            key: dedicated
+            operator: Equal
+            value: repo-settings
+            effect: NoSchedule
+
+  - it: should set affinity when provided
+    template: deployment.yaml
+    set:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+    asserts:
+      - isNotNull:
+          path: spec.template.spec.affinity.podAntiAffinity
+
+  - it: should set topology spread constraints when provided
+    template: deployment.yaml
+    set:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.topologySpreadConstraints
+          count: 1
+
+  # -------------------------------------------------------------------------
+  # Annotations and labels
+  # -------------------------------------------------------------------------
+  - it: should render custom pod annotations
+    template: deployment.yaml
+    set:
+      podAnnotations:
+        prometheus.io/scrape: "true"
+    asserts:
+      - isSubset:
+          path: spec.template.metadata.annotations
+          content:
+            prometheus.io/scrape: "true"
+
+  - it: should render custom pod labels
+    template: deployment.yaml
+    set:
+      podLabels:
+        custom-label: test-value
+    asserts:
+      - isSubset:
+          path: spec.template.metadata.labels
+          content:
+            custom-label: test-value
+
+  # -------------------------------------------------------------------------
+  # Image pull secrets
+  # -------------------------------------------------------------------------
+  - it: should set image pull secrets
+    template: deployment.yaml
+    set:
+      imagePullSecrets:
+        - name: registry-creds
+    asserts:
+      - contains:
+          path: spec.template.spec.imagePullSecrets
+          content:
+            name: registry-creds
+
+  # -------------------------------------------------------------------------
+  # Configuration rollout
+  # -------------------------------------------------------------------------
+  - it: should stamp the ConfigMap checksum on the pod template
+    template: deployment.yaml
+    asserts:
+      - isNotNull:
+          path: spec.template.metadata.annotations["checksum/config"]
+
+  - it: should keep custom pod annotations alongside the checksum
+    template: deployment.yaml
+    set:
+      podAnnotations:
+        prometheus.io/scrape: "true"
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["prometheus.io/scrape"]
+          value: "true"
+      - isNotNull:
+          path: spec.template.metadata.annotations["checksum/config"]
+
+  - it: should load non-secret configuration from the ConfigMap
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content:
+            configMapRef:
+              name: test-repo-settings-config
+
+  # -------------------------------------------------------------------------
+  # Credential wiring
+  # -------------------------------------------------------------------------
+  - it: should not wire API_TOKEN when no static token is configured
+    template: deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_TOKEN
+          any: true
+
+  - it: should wire API_TOKEN when a static token is configured
+    template: deployment.yaml
+    set:
+      app.apiToken: static-token
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: test-repo-settings
+                key: API_TOKEN
+
+  - it: should honour renamed Secret keys
+    template: deployment.yaml
+    set:
+      app.existingSecret: creds
+      app.existingSecretKeys:
+        appId: github-app-id
+        webhookSecret: github-webhook-secret
+        privateKey: github-private-key
+        apiToken: github-api-token
+      app.existingSecretOptionalKeys: []
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: APP_ID
+            valueFrom:
+              secretKeyRef:
+                name: creds
+                key: github-app-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: creds
+                key: github-api-token
+
+  # A secretKeyRef naming a key the Secret does not carry stops the pod with
+  # CreateContainerConfigError, so an absent credential must be omitted.
+  - it: should omit keys the existing Secret is declared not to carry
+    template: deployment.yaml
+    set:
+      app.existingSecret: creds
+      app.existingSecretOptionalKeys:
+        - apiToken
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_TOKEN
+          any: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: APP_ID
+            valueFrom:
+              secretKeyRef:
+                name: creds
+                key: APP_ID
+
+  # -------------------------------------------------------------------------
+  # Private key delivery
+  # -------------------------------------------------------------------------
+  - it: should pass the PEM through PRIVATE_KEY by default
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PRIVATE_KEY
+            valueFrom:
+              secretKeyRef:
+                name: test-repo-settings
+                key: PRIVATE_KEY
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: app-key
+          any: true
+
+  # PRIVATE_KEY wins over PRIVATE_KEY_PATH in the binary, so the env var has to
+  # be dropped or the file mount would have no effect.
+  - it: should drop PRIVATE_KEY when the PEM is mounted as a file
+    template: deployment.yaml
+    set:
+      app.privateKeyFile.enabled: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PRIVATE_KEY
+          any: true
+
+  - it: should mount the PEM read-only from the same Secret
+    template: deployment.yaml
+    set:
+      app.privateKeyFile.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: app-key
+            mountPath: /etc/repo-settings/secrets
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: app-key
+            secret:
+              secretName: test-repo-settings
+              defaultMode: 288
+              items:
+                - key: PRIVATE_KEY
+                  path: PRIVATE_KEY
+
+  - it: should mount from the existing Secret under its mapped key
+    template: deployment.yaml
+    set:
+      app.existingSecret: creds
+      app.existingSecretKeys.privateKey: github-private-key
+      app.privateKeyFile.enabled: true
+      app.privateKeyFile.mountPath: /var/run/keys
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: app-key
+            secret:
+              secretName: creds
+              defaultMode: 288
+              items:
+                - key: github-private-key
+                  path: github-private-key

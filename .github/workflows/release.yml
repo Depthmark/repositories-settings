@@ -1,6 +1,9 @@
 ---
 name: Release
 
+# release-please pushes the tag and leaves the release as a draft. The last job
+# publishes it, once the image and the chart are out: a published release is
+# immutable, so nothing can be attached to it later.
 on:
   push:
     tags:
@@ -40,3 +43,39 @@ jobs:
       id-token: write       # Keyless signing identity for the published image
       attestations: write   # Record the build provenance attestation
       artifact-metadata: write # Record the published OCI artifact
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Push the Helm chart to GHCR, after the image its appVersion names, and
+  # attach it to the draft release.
+  # ─────────────────────────────────────────────────────────────────────────
+  helm:
+    needs: [docker]
+    uses: Depthmark/reusable-workflows/.github/workflows/helm-package-push.yml@9e48100b350978920f74c2bc287ed77691d15da5 # v1.4.2
+    with:
+      tag_name: ${{ inputs.tag_name || github.ref_name }}
+      chart-dir: deploy/helm/repo-settings
+      sign: true
+      attest: false
+    permissions:
+      contents: write       # Attach the chart to the draft release
+      packages: write       # Push the chart to the registry
+      id-token: write       # Keyless signing identity for the published chart
+      attestations: write   # Declared by the called workflow, even with attest off
+      artifact-metadata: write # Declared by the called workflow, even with attest off
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Publish the draft release. A failure above leaves it a draft.
+  # ─────────────────────────────────────────────────────────────────────────
+  publish:
+    name: Publish the release
+    needs: [docker, helm]
+    runs-on: ubuntu-slim
+    permissions:
+      contents: write       # Publish the draft release
+    steps:
+      - name: Publish the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ inputs.tag_name || github.ref_name }}
+        run: gh release edit "$TAG_NAME" --draft=false

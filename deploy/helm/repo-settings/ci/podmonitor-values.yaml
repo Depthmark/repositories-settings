@@ -1,0 +1,18 @@
+# CI test values: PodMonitor enabled (alternative to ServiceMonitor).
+app:
+  existingSecret: "repo-settings-credentials"
+  # The Secret carries the /metrics token under this key, so the pod and the
+  # PodMonitor both read it.
+  existingSecretKeys:
+    metricsToken: METRICS_AUTH_TOKEN
+  existingSecretOptionalKeys:
+    - apiToken
+
+oidc:
+  audience: "repo-settings"
+
+podMonitor:
+  enabled: true
+  interval: 30s
+  scrapeTimeout: 10s
+  path: /metrics

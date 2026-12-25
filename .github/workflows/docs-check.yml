@@ -13,6 +13,7 @@ on:
   pull_request:
     paths:
       - docs/**
+      - deploy/helm/**
       - Makefile
       - .github/workflows/docs-check.yml
   workflow_dispatch:
@@ -55,6 +56,11 @@ jobs:
           go-version-file: docs/go.mod
           cache-dependency-path: docs/go.sum
 
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
       # ubuntu-slim carries a minimal toolset and does not ship build-essential,
       # so make is not guaranteed to be present.
       - name: Ensure make
@@ -65,8 +71,9 @@ jobs:
           fi
 
       # The Hugo build with --panicOnWarning and the production baseURL, then
-      # translation parity, links and anchors, and the writing rules. Each
-      # exits non-zero on failure. GOFLAGS=-mod=readonly stops Go inventing a
+      # translation parity, links and anchors, the writing rules, and the tables
+      # that must match the settings schemas and the Helm chart. Each exits
+      # non-zero on failure. GOFLAGS=-mod=readonly stops Go inventing a
       # require entry for a module docs/go.mod does not pin.
       - name: Documentation gates
         env:

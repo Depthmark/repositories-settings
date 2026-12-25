@@ -1,0 +1,20 @@
+apiVersion: v2
+name: repo-settings
+description: Declarative GitHub repository configuration-as-code — reconciles
+  repository settings from YAML in each repository
+type: application
+version: 0.1.0 # x-release-please-version
+appVersion: "0.1.0" # x-release-please-version
+keywords:
+  - github
+  - github-app
+  - repository-settings
+  - configuration-as-code
+  - gitops
+  - compliance
+home: https://github.com/Depthmark/repositories-settings
+sources:
+  - https://github.com/Depthmark/repositories-settings
+maintainers:
+  - name: Depthmark
+    url: https://github.com/Depthmark

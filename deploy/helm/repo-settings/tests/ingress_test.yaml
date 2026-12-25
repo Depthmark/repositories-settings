@@ -1,0 +1,391 @@
+suite: Ingress and HTTPRoute
+templates:
+  - ingress.yaml
+  - httproute.yaml
+release:
+  name: test
+  namespace: repo-settings
+values:
+  - ../ci/default-values.yaml
+tests:
+  # =========================================================================
+  # Ingress
+  # =========================================================================
+  - it: should not create Ingress by default
+    template: ingress.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should create Ingress when enabled
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+    asserts:
+      - isKind:
+          of: Ingress
+      - hasDocuments:
+          count: 1
+
+  - it: should set Ingress name
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-repo-settings
+
+  - it: should include standard labels on Ingress
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: repo-settings
+            app.kubernetes.io/instance: test
+
+  - it: should set Ingress className
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+
+  - it: should not set Ingress className when empty
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.className: ""
+    asserts:
+      - notExists:
+          path: spec.ingressClassName
+
+  - it: should set Ingress annotations
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.annotations:
+        cert-manager.io/cluster-issuer: letsencrypt-prod
+        nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    asserts:
+      - equal:
+          path: metadata.annotations["cert-manager.io/cluster-issuer"]
+          value: letsencrypt-prod
+
+  - it: should configure default host rule
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+    asserts:
+      - equal:
+          path: spec.rules[0].host
+          value: repo-settings.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].path
+          value: /webhook
+      - equal:
+          path: spec.rules[0].http.paths[0].pathType
+          value: Prefix
+
+  - it: should reference service in backend
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+    asserts:
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: test-repo-settings
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.number
+          value: 8080
+
+  - it: should configure TLS
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.tls:
+        - secretName: repo-settings-tls
+          hosts:
+            - repo-settings.example.com
+    asserts:
+      - equal:
+          path: spec.tls[0].secretName
+          value: repo-settings-tls
+      - contains:
+          path: spec.tls[0].hosts
+          content: repo-settings.example.com
+
+  - it: should not include TLS when not set
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.tls: []
+    asserts:
+      - notExists:
+          path: spec.tls
+
+  - it: should configure multiple hosts
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.hosts:
+        - host: a.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+        - host: b.example.com
+          paths:
+            - path: /api
+              pathType: Prefix
+    asserts:
+      - equal:
+          path: spec.rules[0].host
+          value: a.example.com
+      - equal:
+          path: spec.rules[1].host
+          value: b.example.com
+      - equal:
+          path: spec.rules[1].http.paths[0].path
+          value: /api
+
+  # =========================================================================
+  # HTTPRoute
+  # =========================================================================
+  - it: should not create HTTPRoute by default
+    template: httproute.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should create HTTPRoute when enabled
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      httproute.parentRefs:
+        - name: my-gateway
+      httproute.hostnames:
+        - repo-settings.example.com
+    asserts:
+      - isKind:
+          of: HTTPRoute
+      - hasDocuments:
+          count: 1
+
+  - it: should set HTTPRoute name
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      httproute.parentRefs:
+        - name: my-gateway
+      httproute.hostnames:
+        - repo-settings.example.com
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-repo-settings
+
+  - it: should include standard labels on HTTPRoute
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      httproute.parentRefs:
+        - name: my-gateway
+      httproute.hostnames:
+        - repo-settings.example.com
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: repo-settings
+            app.kubernetes.io/instance: test
+
+  - it: should configure parentRefs with all fields
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      httproute.parentRefs:
+        - name: my-gateway
+          kind: Gateway
+          group: gateway.networking.k8s.io
+          namespace: gateway-system
+          sectionName: https
+      httproute.hostnames:
+        - repo-settings.example.com
+    asserts:
+      - equal:
+          path: spec.parentRefs[0].name
+          value: my-gateway
+      - equal:
+          path: spec.parentRefs[0].kind
+          value: Gateway
+      - equal:
+          path: spec.parentRefs[0].namespace
+          value: gateway-system
+      - equal:
+          path: spec.parentRefs[0].sectionName
+          value: https
+
+  - it: should set hostnames
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      httproute.parentRefs:
+        - name: my-gateway
+      httproute.hostnames:
+        - a.example.com
+        - b.example.com
+    asserts:
+      - contains:
+          path: spec.hostnames
+          content: a.example.com
+      - contains:
+          path: spec.hostnames
+          content: b.example.com
+
+  - it: should route to the service port
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      service.port: 3000
+      httproute.parentRefs:
+        - name: my-gateway
+      httproute.hostnames:
+        - repo-settings.example.com
+    asserts:
+      - equal:
+          path: spec.rules[0].backendRefs[0].name
+          value: test-repo-settings
+      - equal:
+          path: spec.rules[0].backendRefs[0].port
+          value: 3000
+
+  - it: should set HTTPRoute annotations
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      httproute.parentRefs:
+        - name: my-gateway
+      httproute.hostnames:
+        - repo-settings.example.com
+      httproute.annotations:
+        custom: value
+    asserts:
+      - equal:
+          path: metadata.annotations["custom"]
+          value: value
+
+  # =========================================================================
+  # Public surface
+  # =========================================================================
+  # /metrics is unauthenticated and carries reconcile counts, policy-violation
+  # counts and GitHub rate-limit state, so neither router publishes it by
+  # default.
+  - it: should publish only /webhook by default on Ingress
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.rules[0].http.paths
+          count: 1
+      - equal:
+          path: spec.rules[0].http.paths[0].path
+          value: /webhook
+
+  - it: should publish additional paths when explicitly configured
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+      ingress.hosts:
+        - host: repo-settings.example.com
+          paths:
+            - path: /webhook
+              pathType: Prefix
+            - path: /api/
+              pathType: Prefix
+    asserts:
+      - lengthEqual:
+          path: spec.rules[0].http.paths
+          count: 2
+      - equal:
+          path: spec.rules[0].http.paths[1].path
+          value: /api/
+
+  - it: should publish only /webhook by default on HTTPRoute
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      httproute.parentRefs:
+        - name: my-gateway
+    asserts:
+      - lengthEqual:
+          path: spec.rules[0].matches
+          count: 1
+      - equal:
+          path: spec.rules[0].matches[0].path.value
+          value: /webhook
+      - equal:
+          path: spec.rules[0].matches[0].path.type
+          value: PathPrefix
+
+  - it: should render configured HTTPRoute path matches
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      httproute.parentRefs:
+        - name: my-gateway
+      httproute.paths:
+        - path: /webhook
+          type: PathPrefix
+        - path: /api/check
+          type: Exact
+    asserts:
+      - lengthEqual:
+          path: spec.rules[0].matches
+          count: 2
+      - equal:
+          path: spec.rules[0].matches[1].path.type
+          value: Exact
+      - equal:
+          path: spec.rules[0].matches[1].path.value
+          value: /api/check
+
+  - it: should default a path match type to PathPrefix
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      httproute.parentRefs:
+        - name: my-gateway
+      httproute.paths:
+        - path: /webhook
+    asserts:
+      - equal:
+          path: spec.rules[0].matches[0].path.type
+          value: PathPrefix
+
+  # Gateway API reads a rule with no matches as matching every path, which
+  # would publish /metrics on the Gateway.
+  - it: should refuse an HTTPRoute with no path matches
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+      httproute.parentRefs:
+        - name: my-gateway
+      httproute.paths: []
+    asserts:
+      - failedTemplate:
+          errorMessage: "httproute.paths may not be empty — Gateway API reads a rule with no matches as matching every path, which would publish the unauthenticated /metrics endpoint"
+
+  - it: should refuse an HTTPRoute with no parentRefs
+    template: httproute.yaml
+    set:
+      httproute.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "httproute.enabled requires httproute.parentRefs — an HTTPRoute with no parent is never attached to a Gateway"

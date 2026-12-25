@@ -1,0 +1,127 @@
+Thank you for installing {{ include "repo-settings.fullname" . }}!
+
+{{- if .Values.ingress.enabled }}
+
+The application is accessible via Ingress:
+{{- range .Values.ingress.hosts }}
+  - http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+
+{{- else if .Values.httproute.enabled }}
+
+The application is accessible via HTTPRoute:
+{{- range .Values.httproute.hostnames }}
+  - https://{{ . }}
+{{- end }}
+
+{{- else if contains "NodePort" .Values.service.type }}
+
+Get the application URL by running:
+  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "repo-settings.fullname" . }})
+  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo http://$NODE_IP:$NODE_PORT
+
+{{- else if contains "LoadBalancer" .Values.service.type }}
+
+Get the application URL by running:
+  NOTE: It may take a few minutes for the LoadBalancer IP to be available.
+  kubectl get --namespace {{ .Release.Namespace }} svc {{ include "repo-settings.fullname" . }} -w
+
+{{- else if contains "ClusterIP" .Values.service.type }}
+
+Access the application via port-forward:
+  kubectl port-forward --namespace {{ .Release.Namespace }} svc/{{ include "repo-settings.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
+  echo "Visit http://127.0.0.1:{{ .Values.service.port }}"
+
+{{- end }}
+
+To check the status:
+  kubectl get pods --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "repo-settings.name" . }},app.kubernetes.io/instance={{ .Release.Name }}"
+
+Endpoints on port {{ .Values.service.targetPort }}:
+  POST /webhook        GitHub event intake (HMAC-signed)
+  POST /api/reconcile  Manual reconcile
+  POST /api/check      Dry-run a commit, such as a pull request head
+  POST /api/validate   YAML validation (unauthenticated by design)
+  GET  /healthz        Liveness
+  GET  /readyz         Readiness
+  GET  /metrics        Prometheus metrics ({{ if include "repo-settings.hasSecret" (dict "ctx" $ "key" "metricsToken") }}Bearer token required{{ else }}unauthenticated: set app.metricsToken to require a token{{ end }})
+
+Point the GitHub App's webhook URL at {{ if .Values.ingress.enabled }}{{ range $i, $h := .Values.ingress.hosts }}{{ if $i }}, {{ end }}http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $h.host }}/webhook{{ end }}{{ else if .Values.httproute.enabled }}{{ range $i, $h := .Values.httproute.hostnames }}{{ if $i }}, {{ end }}https://{{ $h }}/webhook{{ end }}{{ else }}this release's /webhook path (no Ingress or HTTPRoute is enabled, so it is currently reachable only from inside the cluster){{ end }}.
+
+{{- if .Values.config.allowUnauthenticated }}
+
+WARNING: config.allowUnauthenticated is set.
+  Privileged /api calls are accepted, and the GitHub client may run
+  anonymously. An anonymous read of a private repository returns 404, which
+  the loader treats as "unmanaged", so PR checks pass with 0 diffs whether
+  or not the settings actually match. /webhook still verifies every
+  delivery against app.webhookSecret. Use this for local development only.
+{{- end }}
+
+{{- if include "repo-settings.hasSecret" (dict "ctx" $ "key" "webhookSecretNext") }}
+
+NOTE: a second webhook secret (WEBHOOK_SECRET_NEXT) is set, so /webhook
+  accepts deliveries signed with either secret. Once the App's secret on
+  GitHub is the new one, move it into the webhook secret and clear the
+  second one, as the README's "Rotate the webhook secret" describes.
+{{- end }}
+
+{{- if and (not .Values.config.allowUnauthenticated) (not .Values.oidc.audience) }}
+
+NOTE: /api authentication is using the static app.apiToken.
+  That token is not repository-scoped: whoever holds it can reconcile every
+  repository the App is installed in. Set oidc.audience to accept the
+  short-lived tokens GitHub mints for workflows instead — their signed
+  claims name the calling repository, and a request for any other returns
+  403.
+{{- end }}
+
+{{- if and .Values.ingress.enabled (not .Values.oidc.audience) }}
+{{- range .Values.ingress.hosts }}
+{{- range .paths }}
+{{- if eq .path "/" }}
+
+WARNING: ingress path "/" publishes every endpoint on {{ $.Values.ingress.hosts | first | dig "host" "" }}.
+{{- if include "repo-settings.hasSecret" (dict "ctx" $ "key" "metricsToken") }}
+  That includes /healthz and /readyz, which are unauthenticated, and
+  /metrics, which only app.metricsToken guards. Narrow the path to /webhook
+  unless you intend that.
+{{- else }}
+  That includes /metrics, which is unauthenticated and carries reconcile
+  counts, policy-violation counts and GitHub rate-limit state. Narrow the
+  path to /webhook, or set app.metricsToken, unless you intend that.
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- if .Values.app.existingSecret }}
+
+Credentials are read from the existing Secret {{ .Values.app.existingSecret | quote }}, keys:
+  {{ include "repo-settings.secretKey" (dict "ctx" $ "key" "appId") }}, {{ include "repo-settings.secretKey" (dict "ctx" $ "key" "webhookSecret") }}{{ if include "repo-settings.hasSecret" (dict "ctx" $ "key" "webhookSecretNext") }}, {{ include "repo-settings.secretKey" (dict "ctx" $ "key" "webhookSecretNext") }}{{ end }}, {{ include "repo-settings.secretKey" (dict "ctx" $ "key" "privateKey") }}{{ if include "repo-settings.hasSecret" (dict "ctx" $ "key" "apiToken") }}, {{ include "repo-settings.secretKey" (dict "ctx" $ "key" "apiToken") }}{{ end }}{{ if include "repo-settings.hasSecret" (dict "ctx" $ "key" "metricsToken") }}, {{ include "repo-settings.secretKey" (dict "ctx" $ "key" "metricsToken") }}{{ end }}
+  Keys the Secret does not carry must be listed in app.existingSecretOptionalKeys,
+  or the pod fails to start with CreateContainerConfigError.
+{{- end }}
+
+{{- $metricsToken := include "repo-settings.hasSecret" (dict "ctx" $ "key" "metricsToken") }}
+{{- if .Values.serviceMonitor.enabled }}
+
+Prometheus ServiceMonitor is enabled. Metrics will be scraped from {{ .Values.serviceMonitor.path }}{{ if or .Values.serviceMonitor.bearerTokenSecret $metricsToken }}, with the bearer token{{ end }}.
+{{- if and $metricsToken .Values.serviceMonitor.namespace (ne .Values.serviceMonitor.namespace .Release.Namespace) (not .Values.serviceMonitor.bearerTokenSecret) }}
+  WARNING: the ServiceMonitor lives in {{ .Values.serviceMonitor.namespace | quote }}, and the Prometheus
+  Operator reads its token Secret from there. Copy {{ include "repo-settings.secretName" . | quote }} to that
+  namespace and set serviceMonitor.bearerTokenSecret, or every scrape gets 401.
+{{- end }}
+{{- end }}
+
+{{- if .Values.podMonitor.enabled }}
+
+Prometheus PodMonitor is enabled. Metrics will be scraped from {{ .Values.podMonitor.path }}{{ if or .Values.podMonitor.bearerTokenSecret $metricsToken }}, with the bearer token{{ end }}.
+{{- if and $metricsToken .Values.podMonitor.namespace (ne .Values.podMonitor.namespace .Release.Namespace) (not .Values.podMonitor.bearerTokenSecret) }}
+  WARNING: the PodMonitor lives in {{ .Values.podMonitor.namespace | quote }}, and the Prometheus
+  Operator reads its token Secret from there. Copy {{ include "repo-settings.secretName" . | quote }} to that
+  namespace and set podMonitor.bearerTokenSecret, or every scrape gets 401.
+{{- end }}
+{{- end }}

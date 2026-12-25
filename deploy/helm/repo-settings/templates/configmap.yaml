@@ -1,0 +1,48 @@
+{{- include "repo-settings.validateConfig" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "repo-settings.configMapName" . }}
+  labels:
+    {{- include "repo-settings.labels" . | nindent 4 }}
+data:
+  # The listen address is derived from the container port so the two cannot
+  # drift: a mismatch would leave the probes and the Service pointing at a
+  # port nothing is bound to.
+  ADDR: {{ printf ":%v" .Values.service.targetPort | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | toString | lower | quote }}
+  GITHUB_API_URL: {{ .Values.config.githubApiUrl | quote }}
+  APP_SLUG: {{ .Values.app.slug | quote }}
+  {{- with .Values.config.defaultLanguage }}
+  DEFAULT_LANGUAGE: {{ . | toString | quote }}
+  {{- end }}
+  {{- with .Values.config.orgAdminRepo }}
+  ORG_ADMIN_REPO: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.app.disabledResources }}
+  DISABLED_RESOURCES: {{ join "," . | quote }}
+  {{- end }}
+  {{- if .Values.config.allowUnauthenticated }}
+  ALLOW_UNAUTHENTICATED: "1"
+  {{- end }}
+  {{- if .Values.app.privateKeyFile.enabled }}
+  # Set only when the PEM is mounted as a file. PRIVATE_KEY wins over
+  # PRIVATE_KEY_PATH in the binary, so the Deployment omits that variable
+  # whenever this one is present.
+  PRIVATE_KEY_PATH: {{ include "repo-settings.privateKeyPath" . | quote }}
+  {{- end }}
+  {{- with .Values.oidc.audience }}
+  OIDC_AUDIENCE: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.oidc.issuers }}
+  OIDC_ISSUERS: {{ join "," . | quote }}
+  {{- end }}
+  {{- with .Values.oidc.trustedJwksHosts }}
+  OIDC_TRUSTED_JWKS_HOSTS: {{ join " " . | quote }}
+  {{- end }}
+  {{- if .Values.oidc.requireImmutableSubject }}
+  OIDC_REQUIRE_IMMUTABLE_SUBJECT: "1"
+  {{- end }}
+  {{- range $k, $v := .Values.config.extra }}
+  {{ $k }}: {{ $v | toString | quote }}
+  {{- end }}

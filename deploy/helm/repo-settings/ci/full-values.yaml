@@ -1,0 +1,141 @@
+# CI test values: every optional feature enabled at once.
+replicaCount: 3
+
+image:
+  registry: "ghcr.io"
+  repository: "depthmark/repositories-settings"
+  tag: "v1.0.0"
+
+serviceAccount:
+  create: true
+  annotations:
+    eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/repo-settings"
+
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  hosts:
+    - host: repo-settings.example.com
+      paths:
+        - path: /webhook
+          pathType: Prefix
+        - path: /api/
+          pathType: Prefix
+  tls:
+    - secretName: repo-settings-tls
+      hosts:
+        - repo-settings.example.com
+
+httproute:
+  enabled: true
+  parentRefs:
+    - name: cilium-gateway
+      namespace: kube-system
+      sectionName: https
+      kind: Gateway
+      group: gateway.networking.k8s.io
+  hostnames:
+    - repo-settings.example.com
+  paths:
+    - path: /webhook
+      type: PathPrefix
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+networkPolicy:
+  native:
+    enabled: true
+    from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: ingress-nginx
+    cidrs:
+      - 140.82.112.0/20
+  cilium:
+    enabled: true
+    fromEndpoints:
+      - matchLabels:
+          io.kubernetes.pod.namespace: ingress-nginx
+    fqdns:
+      - matchName: api.github.com
+      - matchPattern: "*.githubusercontent.com"
+  allowKubeDns: true
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 256Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+  scrapeTimeout: 10s
+  path: /metrics
+  honorLabels: true
+
+podMonitor:
+  enabled: false
+
+app:
+  appId: "12345"
+  webhookSecret: "test-secret"
+  privateKey: "test-key"
+  apiToken: "test-api-token"
+  metricsToken: "test-metrics-token"
+  slug: repo-settings
+  disabledResources:
+    - pages
+    - deploy_keys
+
+config:
+  logLevel: debug
+  defaultLanguage: fr
+  githubApiUrl: "https://ghe.example.com/api/v3"
+  orgAdminRepo: "acme/.github-admin"
+  extra:
+    SOME_FUTURE_FLAG: "1"
+
+oidc:
+  audience: "repo-settings"
+  issuers:
+    - https://token.actions.githubusercontent.com
+  trustedJwksHosts:
+    - "https://token.actions.githubusercontent.com=jwks.example.com"
+  requireImmutableSubject: true
+
+extraEnv:
+  - name: EXTRA_FLAG
+    value: "1"
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "8080"
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: repo-settings
