@@ -48,14 +48,25 @@ func (g *ghStub) checkWrites(t *testing.T) []checkWrite {
 }
 
 // pullRequestEvent is a pull_request delivery for pull request 42 at
-// headsha, into base.
+// headsha, into base, opened by alice from a branch of o/r.
 func pullRequestEvent(action, base string) string {
+	return pullRequestEventFrom(action, base, "alice", map[string]any{"full_name": "o/r"})
+}
+
+// pullRequestEventFrom is pullRequestEvent opened by author, with headRepo
+// as the head's repository; a nil headRepo sends it as null.
+func pullRequestEventFrom(action, base, author string, headRepo map[string]any) string {
+	var repo any
+	if headRepo != nil {
+		repo = headRepo
+	}
 	return marshalJSON(map[string]any{
 		"action": action, "number": 42,
-		"repository": map[string]any{"name": "r", "owner": map[string]any{"login": "o"}, "default_branch": "main"},
+		"repository": map[string]any{"name": "r", "full_name": "o/r", "owner": map[string]any{"login": "o"}, "default_branch": "main"},
 		"pull_request": map[string]any{
 			"number": 42,
-			"head":   map[string]any{"ref": "feature", "sha": "headsha"},
+			"user":   map[string]any{"login": author},
+			"head":   map[string]any{"ref": "feature", "sha": "headsha", "repo": repo},
 			"base":   map[string]any{"ref": base},
 		},
 	})

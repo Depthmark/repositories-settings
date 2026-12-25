@@ -397,8 +397,8 @@ func TestWebhook_PullRequest_ConfigErrorPostsComment(t *testing.T) {
 	payload := `{
       "action":"opened",
       "number":7,
-      "repository":{"name":"r","owner":{"login":"o"},"default_branch":"main"},
-      "pull_request":{"number":7,"head":{"ref":"feature","sha":"deadbeef"},"base":{"ref":"main"}}
+      "repository":{"name":"r","full_name":"o/r","owner":{"login":"o"},"default_branch":"main"},
+      "pull_request":{"number":7,"user":{"login":"alice"},"head":{"ref":"feature","sha":"deadbeef","repo":{"full_name":"o/r"}},"base":{"ref":"main"}}
     }`
 	rr := postWebhook(s, "pull_request", payload)
 	if rr.Code != 200 {

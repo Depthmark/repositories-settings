@@ -36,7 +36,7 @@ montre comment créer l'App à partir de ce fichier.
 | Événement       | Action(s)                                | Effet                                                        |
 | --------------- | ---------------------------------------- | ------------------------------------------------------------ |
 | `push`          | (toutes)                                 | Réconcilie quand, et seulement quand, la référence poussée est la branche par défaut du dépôt |
-| `pull_request`  | `opened`, `synchronize`, `reopened`      | Vers la branche par défaut seulement : la vérification `repo-settings`, et une simulation + le commentaire épinglé de diff ou d'erreurs quand elle modifie `.github/settings/` |
+| `pull_request`  | `opened`, `synchronize`, `reopened`      | Vers la branche par défaut seulement : la vérification `repo-settings`, et une simulation + le commentaire épinglé de diff ou d'erreurs quand elle modifie `.github/settings/`, si sa tête est une branche du dépôt et que son auteur a la permission write, maintain ou admin ; sinon une vérification `neutral` qui ne lit aucun paramètre en vigueur |
 | `pull_request`  | `closed` (fusionnée seulement)           | Réconcilie la branche par défaut actuelle du dépôt           |
 | `issue_comment` | `created` (PR seulement)                 | Analyse `@repo-settings <verb>` et lance la commande         |
 | `check_run`     | `rerequested` (`repo-settings` seulement) | Examine de nouveau la demande de tirage, comme son événement `pull_request` |
