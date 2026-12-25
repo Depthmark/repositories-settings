@@ -1,0 +1,160 @@
+suite: Template Helpers
+templates:
+  - deployment.yaml
+  - secret.yaml
+  - configmap.yaml
+release:
+  name: test
+  namespace: repo-settings
+values:
+  - ../ci/default-values.yaml
+tests:
+  # -------------------------------------------------------------------------
+  # repo-settings.fullname
+  # -------------------------------------------------------------------------
+  - it: should default fullname to release-chart
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-repo-settings
+
+  - it: should use nameOverride in fullname
+    template: deployment.yaml
+    set:
+      nameOverride: custom-name
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-custom-name
+
+  - it: should use fullnameOverride verbatim
+    template: deployment.yaml
+    set:
+      fullnameOverride: my-full-name
+    asserts:
+      - equal:
+          path: metadata.name
+          value: my-full-name
+
+  - it: should use release name when it contains chart name
+    template: deployment.yaml
+    release:
+      name: repo-settings
+    asserts:
+      - equal:
+          path: metadata.name
+          value: repo-settings
+
+  # -------------------------------------------------------------------------
+  # repo-settings.labels
+  # -------------------------------------------------------------------------
+  - it: should include all standard labels
+    template: deployment.yaml
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: repo-settings
+            app.kubernetes.io/instance: test
+            app.kubernetes.io/managed-by: Helm
+      - matchRegex:
+          path: metadata.labels["helm.sh/chart"]
+          pattern: "repo-settings-.*"
+      - isNotNull:
+          path: metadata.labels["app.kubernetes.io/version"]
+
+  - it: should include common labels when set
+    template: deployment.yaml
+    set:
+      commonLabels:
+        team: platform
+        environment: staging
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            team: platform
+            environment: staging
+
+  # -------------------------------------------------------------------------
+  # repo-settings.selectorLabels
+  # -------------------------------------------------------------------------
+  - it: should include selector labels on pod template
+    template: deployment.yaml
+    asserts:
+      - isSubset:
+          path: spec.selector.matchLabels
+          content:
+            app.kubernetes.io/name: repo-settings
+            app.kubernetes.io/instance: test
+
+  # -------------------------------------------------------------------------
+  # repo-settings.image
+  # -------------------------------------------------------------------------
+  - it: should default image tag to appVersion
+    template: deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^ghcr.io/depthmark/repositories-settings:.+"
+
+  - it: should use explicit tag over appVersion
+    template: deployment.yaml
+    set:
+      image.tag: v2.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: "ghcr.io/depthmark/repositories-settings:v2.0.0"
+
+  - it: should prepend registry when set
+    template: deployment.yaml
+    set:
+      image.registry: ghcr.io
+      image.repository: depthmark/repositories-settings
+      image.tag: latest
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: "ghcr.io/depthmark/repositories-settings:latest"
+
+  - it: should not prepend registry when empty
+    template: deployment.yaml
+    set:
+      image.registry: ""
+      image.repository: my-repo
+      image.tag: v1
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: "my-repo:v1"
+
+  # -------------------------------------------------------------------------
+  # repo-settings.secretName
+  # -------------------------------------------------------------------------
+  - it: should default secret name to fullname
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: APP_ID
+            valueFrom:
+              secretKeyRef:
+                name: test-repo-settings
+                key: APP_ID
+
+  - it: should use existingSecret when set
+    template: deployment.yaml
+    set:
+      app.existingSecret: external-creds
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: APP_ID
+            valueFrom:
+              secretKeyRef:
+                name: external-creds
+                key: APP_ID

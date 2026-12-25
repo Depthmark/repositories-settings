@@ -1,0 +1,76 @@
+# The `helm test` pods under templates/tests. Until the chart's .helmignore
+# anchored its `tests/` pattern to the chart root, it also dropped these, so
+# `helm test` ran nothing: the first case fails if that comes back.
+suite: Helm test pods
+templates:
+  - tests/test-connection.yaml
+  - tests/test-readiness.yaml
+  - tests/test-metrics.yaml
+release:
+  name: test
+  namespace: repo-settings
+values:
+  - ../ci/default-values.yaml
+tests:
+  - it: should ship the health and readiness tests
+    asserts:
+      - isKind:
+          of: Pod
+        template: tests/test-connection.yaml
+      - isKind:
+          of: Pod
+        template: tests/test-readiness.yaml
+
+  - it: should not render the metrics test without a monitor
+    template: tests/test-metrics.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should fetch /metrics without a token while /metrics is open
+    template: tests/test-metrics.yaml
+    set:
+      serviceMonitor.enabled: true
+    asserts:
+      - notExists:
+          path: spec.containers[0].env
+
+  - it: should send the metrics token from the release's Secret
+    template: tests/test-metrics.yaml
+    set:
+      serviceMonitor.enabled: true
+      app.metricsToken: metrics-token
+    asserts:
+      - equal:
+          path: spec.containers[0].env
+          value:
+            - name: METRICS_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: test-repo-settings
+                  key: METRICS_AUTH_TOKEN
+      - matchRegex:
+          path: spec.containers[0].command[2]
+          pattern: 'Authorization: Bearer \$\{METRICS_AUTH_TOKEN\}'
+
+  - it: should judge /metrics by its HTTP status, since a fresh pod answers an empty body
+    template: tests/test-metrics.yaml
+    set:
+      serviceMonitor.enabled: true
+    asserts:
+      - notMatchRegex:
+          path: spec.containers[0].command[2]
+          pattern: '-z "\$\{RESPONSE\}"'
+      - matchRegex:
+          path: spec.containers[0].command[2]
+          pattern: 'elif ! wget -qO /dev/null'
+
+  - it: should fail the metrics test when /metrics answers without the token
+    template: tests/test-metrics.yaml
+    set:
+      serviceMonitor.enabled: true
+      app.metricsToken: metrics-token
+    asserts:
+      - matchRegex:
+          path: spec.containers[0].command[2]
+          pattern: 'answered a request without the token'

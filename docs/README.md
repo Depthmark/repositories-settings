@@ -5,7 +5,7 @@ is built from this directory with [Hugo](https://gohugo.io/) and the
 [Hextra](https://imfing.github.io/hextra/) theme, the same toolchain as
 github-sts. `deploy-github-page.yml` publishes it on every push to `main`
 that touches `docs/`, and `docs-check.yml` runs `make docs-check` on every
-pull request that does.
+pull request that touches `docs/` or the Helm chart in `deploy/helm/`.
 
 | Path | Holds |
 | --- | --- |
@@ -17,8 +17,8 @@ pull request that does.
 | `assets/css/custom.css` | The Depthmark accent colour and the logo's responsive size |
 | `scripts/` | The checks `make docs-check` runs |
 | `.hugo-version` | The Hugo version CI builds with |
-| `go.mod`, `go.sum` | The Hextra theme and the commit of the Helm chart's pages, mounted under `/integrations/helm-chart/` |
-| `documentation-contract.md` | How the chart repository ships its pages to this site, and how the pin moves |
+| `go.mod`, `go.sum` | The Hextra theme |
+| `documentation-contract.md` | Who owns which words, and the rules for links, anchors and languages |
 
 ## Edit a page
 
@@ -37,16 +37,10 @@ anchor is the same in English and French.
 
 ## Edit a Helm chart page
 
-The pages under Integrations, Helm chart, live in
-[repositories-settings-helm](https://github.com/Depthmark/repositories-settings-helm)
-under `docs/content/`, and this site mounts them at the commit `go.mod` pins.
-
-1. Change the page in a checkout of the chart repository.
-2. Run `make docs-check HELM_DOCS=<that checkout's root>` here.
-3. Merge the change there, then move the pin here and commit `go.mod` and `go.sum`:
-   `cd docs && hugo mod get github.com/Depthmark/repositories-settings-helm@<commit>`.
-
-[`documentation-contract.md`](documentation-contract.md) gives the rules.
+The pages under `content/*/integrations/helm-chart/` document the chart in
+[`deploy/helm/repo-settings`](../deploy/helm/repo-settings). A pull request that
+adds, renames or removes a value or a template updates `values.md` or
+`resources.md` in both languages, and runs `make -C deploy/helm helm-docs`.
 
 ## What `make docs-check` enforces
 
@@ -54,9 +48,10 @@ under `docs/content/`, and this site mounts them at the commit `go.mod` pins.
 | --- | --- |
 | Hugo build, `--panicOnWarning` | A broken shortcode, front matter or reference |
 | `scripts/check-translations.py` | A page without its translation or `translationKey`, a different heading count, or a French page under 75 % of the English word count |
-| `scripts/check-links.py` | An internal link or anchor that leads nowhere in the built site, Helm chart pages included |
+| `scripts/check-links.py` | An internal link or anchor that leads nowhere in the built site |
 | `scripts/check-style.py` | An em or en dash in prose, a hype word such as "seamless", or generic filler such as "it is important to note" |
 | `scripts/check-fields.py` | A settings reference table that lists a field its file's JSON Schema lacks, misses one it has, or lists one not supported yet |
+| `scripts/check-chart-docs.js` | A chart value or template missing from `values.md` or `resources.md` of the Helm chart pages, or listed there and gone from the chart |
 
 The settings examples under `content/*/reference/settings/` must also load:
 `TestReferenceExamples_Load` in `internal/config` reads the first YAML block of

@@ -1,0 +1,208 @@
+suite: ConfigMap
+templates:
+  - configmap.yaml
+release:
+  name: test
+  namespace: repo-settings
+values:
+  - ../ci/default-values.yaml
+tests:
+  # -------------------------------------------------------------------------
+  # Identity
+  # -------------------------------------------------------------------------
+  - it: should render a ConfigMap named after the release
+    asserts:
+      - isKind:
+          of: ConfigMap
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: test-repo-settings-config
+
+  - it: should include standard labels
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            app.kubernetes.io/name: repo-settings
+            app.kubernetes.io/instance: test
+
+  # -------------------------------------------------------------------------
+  # Defaults
+  # -------------------------------------------------------------------------
+  - it: should derive ADDR from the container port
+    asserts:
+      - equal:
+          path: data.ADDR
+          value: ":8080"
+
+  - it: should track a custom target port so ADDR cannot drift from the probes
+    set:
+      service.targetPort: 9090
+    asserts:
+      - equal:
+          path: data.ADDR
+          value: ":9090"
+
+  - it: should set the documented defaults
+    asserts:
+      - equal:
+          path: data.LOG_LEVEL
+          value: info
+      - equal:
+          path: data.GITHUB_API_URL
+          value: https://api.github.com
+      - equal:
+          path: data.APP_SLUG
+          value: repo-settings
+
+  - it: should lowercase the log level
+    set:
+      config.logLevel: DEBUG
+    asserts:
+      - equal:
+          path: data.LOG_LEVEL
+          value: debug
+
+  - it: should omit optional keys that are unset
+    asserts:
+      - isNull:
+          path: data.ORG_ADMIN_REPO
+      - isNull:
+          path: data.DISABLED_RESOURCES
+      - isNull:
+          path: data.ALLOW_UNAUTHENTICATED
+      - isNull:
+          path: data.PRIVATE_KEY_PATH
+      - isNull:
+          path: data.OIDC_ISSUERS
+      - isNull:
+          path: data.OIDC_TRUSTED_JWKS_HOSTS
+      - isNull:
+          path: data.OIDC_REQUIRE_IMMUTABLE_SUBJECT
+      - isNull:
+          path: data.DEFAULT_LANGUAGE
+
+  # -------------------------------------------------------------------------
+  # Optional configuration
+  # -------------------------------------------------------------------------
+  - it: should set the bot's default language
+    set:
+      config.defaultLanguage: fr
+    asserts:
+      - equal:
+          path: data.DEFAULT_LANGUAGE
+          value: fr
+
+  - it: should pass an explicit English default through
+    set:
+      config.defaultLanguage: en
+    asserts:
+      - equal:
+          path: data.DEFAULT_LANGUAGE
+          value: en
+
+  - it: should set overrides when provided
+    set:
+      config.githubApiUrl: https://ghe.example.com/api/v3
+      config.orgAdminRepo: acme/.github-admin
+      app.slug: settings-bot
+    asserts:
+      - equal:
+          path: data.GITHUB_API_URL
+          value: https://ghe.example.com/api/v3
+      - equal:
+          path: data.ORG_ADMIN_REPO
+          value: acme/.github-admin
+      - equal:
+          path: data.APP_SLUG
+          value: settings-bot
+
+  - it: should accept a bare admin repo name for multi-org installs
+    set:
+      config.orgAdminRepo: .github-admin
+    asserts:
+      - equal:
+          path: data.ORG_ADMIN_REPO
+          value: .github-admin
+
+  - it: should render ALLOW_UNAUTHENTICATED as the "1" the binary looks for
+    set:
+      config.allowUnauthenticated: true
+    asserts:
+      - equal:
+          path: data.ALLOW_UNAUTHENTICATED
+          value: "1"
+
+  - it: should append config.extra entries
+    set:
+      config.extra:
+        SOME_FUTURE_FLAG: "1"
+        ANOTHER: 42
+    asserts:
+      - equal:
+          path: data.SOME_FUTURE_FLAG
+          value: "1"
+      - equal:
+          path: data.ANOTHER
+          value: "42"
+
+  # -------------------------------------------------------------------------
+  # OIDC
+  # -------------------------------------------------------------------------
+  - it: should set OIDC_AUDIENCE from oidc.audience
+    asserts:
+      - equal:
+          path: data.OIDC_AUDIENCE
+          value: repo-settings
+
+  - it: should join issuers with commas
+    set:
+      oidc.issuers:
+        - https://token.actions.githubusercontent.com
+        - https://oidc.example.com
+    asserts:
+      - equal:
+          path: data.OIDC_ISSUERS
+          value: https://token.actions.githubusercontent.com,https://oidc.example.com
+
+  - it: should join trusted JWKS hosts with spaces
+    set:
+      oidc.trustedJwksHosts:
+        - https://a.example=jwks.a.example
+        - https://b.example=jwks.b.example,alt.b.example
+    asserts:
+      - equal:
+          path: data.OIDC_TRUSTED_JWKS_HOSTS
+          value: https://a.example=jwks.a.example https://b.example=jwks.b.example,alt.b.example
+
+  - it: should render OIDC_REQUIRE_IMMUTABLE_SUBJECT as "1"
+    set:
+      oidc.requireImmutableSubject: true
+    asserts:
+      - equal:
+          path: data.OIDC_REQUIRE_IMMUTABLE_SUBJECT
+          value: "1"
+
+  # -------------------------------------------------------------------------
+  # Private key delivery
+  # -------------------------------------------------------------------------
+  - it: should set PRIVATE_KEY_PATH when the PEM is mounted as a file
+    set:
+      app.privateKeyFile.enabled: true
+    asserts:
+      - equal:
+          path: data.PRIVATE_KEY_PATH
+          value: /etc/repo-settings/secrets/PRIVATE_KEY
+
+  - it: should name the mounted file after the mapped Secret key
+    set:
+      app.existingSecret: creds
+      app.existingSecretKeys.privateKey: github-private-key
+      app.privateKeyFile.enabled: true
+      app.privateKeyFile.mountPath: /var/run/keys
+    asserts:
+      - equal:
+          path: data.PRIVATE_KEY_PATH
+          value: /var/run/keys/github-private-key

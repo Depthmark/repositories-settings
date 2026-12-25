@@ -1,0 +1,260 @@
+# The binary exits 1 on a missing credential rather than degrading to an
+# anonymous GitHub client, because an anonymous read of a private repository
+# returns 404, the loader treats that as "unmanaged", and every PR check then
+# passes with 0 diffs. These tests pin the chart's matching render-time checks
+# so that failure surfaces at `helm install` instead of as a CrashLoopBackOff.
+suite: Configuration Validation
+# Scoped to configmap.yaml alone: it is the one template that renders under
+# every values combination here (secret.yaml is skipped when existingSecret is
+# set), and Helm stops at the first template that fails, so asserting across
+# several would depend on render order rather than on the check under test.
+templates:
+  - configmap.yaml
+release:
+  name: test
+  namespace: repo-settings
+tests:
+  # -------------------------------------------------------------------------
+  # Required credentials
+  # -------------------------------------------------------------------------
+  - it: should refuse to render with no credentials at all
+    asserts:
+      - failedTemplate:
+          errorMessage: "a GitHub App ID is required: set app.appId, or app.existingSecret holding the APP_ID key (config.allowUnauthenticated opts out for dev)"
+
+  - it: should require a private key
+    set:
+      app.appId: "12345"
+      app.webhookSecret: s
+      oidc.audience: aud
+    asserts:
+      - failedTemplate:
+          errorMessage: "a GitHub App private key is required: set app.privateKey, or app.existingSecret holding the PRIVATE_KEY key (config.allowUnauthenticated opts out for dev)"
+
+  - it: should require a webhook secret, which the binary needs to start
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      oidc.audience: aud
+    asserts:
+      - failedTemplate:
+          errorMessage: "a webhook secret is required, even with config.allowUnauthenticated, or the service refuses to start: set app.webhookSecret, or app.existingSecret holding the WEBHOOK_SECRET key"
+
+  - it: should require a privileged API credential
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+    asserts:
+      - failedTemplate:
+          errorMessage: "a privileged API credential is required: set oidc.audience for repository-scoped workflow tokens (recommended), or app.apiToken for a static secret (config.allowUnauthenticated opts out for dev)"
+
+  - it: should accept a static API token as the privileged credential
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      app.apiToken: t
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: should accept an existing Secret as the source of every credential
+    set:
+      app.existingSecret: creds
+      oidc.audience: aud
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: should still require credentials the existing Secret is declared not to carry
+    set:
+      app.existingSecret: creds
+      oidc.audience: aud
+      app.existingSecretOptionalKeys:
+        - privateKey
+    asserts:
+      - failedTemplate:
+          errorMessage: "a GitHub App private key is required: set app.privateKey, or app.existingSecret holding the PRIVATE_KEY key (config.allowUnauthenticated opts out for dev)"
+
+  - it: should skip every other credential check under allowUnauthenticated
+    set:
+      config.allowUnauthenticated: true
+      app.webhookSecret: s
+    asserts:
+      - notFailedTemplate: {}
+
+  # The binary exits without WEBHOOK_SECRET even with ALLOW_UNAUTHENTICATED=1,
+  # because /webhook verifies every delivery whatever that flag says.
+  - it: should still require a webhook secret under allowUnauthenticated
+    set:
+      config.allowUnauthenticated: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "a webhook secret is required, even with config.allowUnauthenticated, or the service refuses to start: set app.webhookSecret, or app.existingSecret holding the WEBHOOK_SECRET key"
+
+  - it: should still require a webhook secret an existing Secret is declared not to carry
+    set:
+      config.allowUnauthenticated: true
+      app.existingSecret: creds
+      app.existingSecretOptionalKeys:
+        - webhookSecret
+    asserts:
+      - failedTemplate:
+          errorMessage: "a webhook secret is required, even with config.allowUnauthenticated, or the service refuses to start: set app.webhookSecret, or app.existingSecret holding the WEBHOOK_SECRET key"
+
+  # -------------------------------------------------------------------------
+  # OIDC
+  # -------------------------------------------------------------------------
+  - it: should refuse issuers without an audience, as the binary does at startup
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      app.apiToken: t
+      oidc.issuers:
+        - https://token.actions.githubusercontent.com
+    asserts:
+      - failedTemplate:
+          errorMessage: "oidc.issuers is set but oidc.audience is not — a token minted for any audience on those issuers would be accepted. Set oidc.audience."
+
+  - it: should reject a non-https issuer
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      oidc.audience: aud
+      oidc.issuers:
+        - http://token.actions.githubusercontent.com
+    asserts:
+      - failedTemplate:
+          errorMessage: 'oidc.issuers entry "http://token.actions.githubusercontent.com" must use https — issuer identity is only as trustworthy as the transport its JWKS is fetched over'
+
+  - it: should reject a malformed trusted JWKS host entry
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      oidc.audience: aud
+      oidc.trustedJwksHosts:
+        - jwks.example.com
+    asserts:
+      - failedTemplate:
+          errorMessage: 'oidc.trustedJwksHosts entry "jwks.example.com" must be shaped "issuer=host[,host]"'
+
+  # -------------------------------------------------------------------------
+  # Resource deny-set
+  # -------------------------------------------------------------------------
+  - it: should reject an unknown disabled resource key rather than silently leaving the lane enabled
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      oidc.audience: aud
+      app.disabledResources:
+        - pagez
+    asserts:
+      - failedTemplate:
+          errorMessage: 'app.disabledResources contains unknown key "pagez" — the binary would ignore it and leave that lane enabled. Valid keys: repository, teams, rulesets, environments, webhooks, autolinks, actions, security, pages, secrets, variables, deploy_keys, custom_properties, collaborators, branches'
+
+  - it: should accept hyphenated resource keys, which the binary normalizes
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      oidc.audience: aud
+      app.disabledResources:
+        - deploy-keys
+        - custom-properties
+    asserts:
+      - notFailedTemplate: {}
+
+  # -------------------------------------------------------------------------
+  # Secret key mapping
+  # -------------------------------------------------------------------------
+  - it: should reject an unknown existingSecretKeys entry
+    set:
+      app.existingSecret: creds
+      oidc.audience: aud
+      app.existingSecretKeys.nonsense: X
+    asserts:
+      - failedTemplate:
+          errorMessage: "app.existingSecretKeys.nonsense is not a credential this chart wires. Valid entries: appId, webhookSecret, privateKey, apiToken, metricsToken, webhookSecretNext"
+
+  - it: should reject an unknown existingSecretOptionalKeys entry
+    set:
+      app.existingSecret: creds
+      oidc.audience: aud
+      app.existingSecretOptionalKeys:
+        - nonsense
+    asserts:
+      - failedTemplate:
+          errorMessage: 'app.existingSecretOptionalKeys contains "nonsense", which is not a credential this chart wires. Valid entries: appId, webhookSecret, privateKey, apiToken, metricsToken, webhookSecretNext'
+
+  # -------------------------------------------------------------------------
+  # Other operator mistakes
+  # -------------------------------------------------------------------------
+  - it: should reject an unsupported log level
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      oidc.audience: aud
+      config.logLevel: verbose
+    asserts:
+      - failedTemplate:
+          errorMessage: 'config.logLevel must be one of debug, info, warn, error (got "verbose")'
+
+  - it: should reject a language the binary refuses at startup
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      oidc.audience: aud
+      config.defaultLanguage: de
+    asserts:
+      - failedTemplate:
+          errorMessage: 'config.defaultLanguage must be "en" or "fr" (got "de")'
+
+  - it: should reject an uppercase language, which the binary compares as is
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      oidc.audience: aud
+      config.defaultLanguage: FR
+    asserts:
+      - failedTemplate:
+          errorMessage: 'config.defaultLanguage must be "en" or "fr" (got "FR")'
+
+  - it: should reject an over-qualified org admin repo
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      oidc.audience: aud
+      config.orgAdminRepo: github.com/acme/.github-admin
+    asserts:
+      - failedTemplate:
+          errorMessage: 'config.orgAdminRepo must be "owner/name" or a bare "name" (got "github.com/acme/.github-admin")'
+
+  - it: should reject an org admin repo with an empty segment
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      oidc.audience: aud
+      config.orgAdminRepo: acme/
+    asserts:
+      - failedTemplate:
+          errorMessage: 'config.orgAdminRepo has an empty path segment (got "acme/")'
+
+  - it: should reject a PodDisruptionBudget carrying both fields
+    set:
+      app.appId: "12345"
+      app.privateKey: k
+      app.webhookSecret: s
+      oidc.audience: aud
+      pdb.minAvailable: 1
+      pdb.maxUnavailable: 1
+    asserts:
+      - failedTemplate:
+          errorMessage: "pdb.minAvailable and pdb.maxUnavailable are mutually exclusive — set one and leave the other null"

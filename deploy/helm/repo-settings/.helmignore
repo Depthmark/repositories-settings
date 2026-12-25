@@ -1,0 +1,15 @@
+.DS_Store
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.project
+.idea/
+*.tmproj
+.vscode/
+README.md.gotmpl
+ci/
+# Anchored: the helm-unittest suites in /tests, not templates/tests, which
+# holds the `helm test` pods.
+/tests/

@@ -1,0 +1,26 @@
+# CI test values: OIDC with a renamed Secret key layout and a file-mounted PEM.
+app:
+  existingSecret: "repo-settings-creds"
+  existingSecretKeys:
+    appId: github-app-id
+    webhookSecret: github-webhook-secret
+    privateKey: github-private-key
+    apiToken: github-api-token
+  existingSecretOptionalKeys:
+    - apiToken
+  privateKeyFile:
+    enabled: true
+  disabledResources:
+    - pages
+    - secrets
+    - deploy_keys
+
+config:
+  logLevel: debug
+  orgAdminRepo: ".github-admin"
+
+oidc:
+  audience: "repo-settings"
+  issuers:
+    - https://token.actions.githubusercontent.com
+  requireImmutableSubject: true

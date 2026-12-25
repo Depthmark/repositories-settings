@@ -1,0 +1,7 @@
+# CI test values: default deployment with inline credentials.
+app:
+  appId: "12345"
+  webhookSecret: "test-secret"
+  privateKey: "test-key"
+oidc:
+  audience: "repo-settings"

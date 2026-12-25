@@ -9,6 +9,7 @@ on:
       - "go.mod"
       - "go.sum"
       - "Dockerfile"
+      - "deploy/helm/**"
       - ".github/workflows/ci.yml"
   push:
     branches: [main]
@@ -17,6 +18,7 @@ on:
       - "go.mod"
       - "go.sum"
       - "Dockerfile"
+      - "deploy/helm/**"
       - ".github/workflows/ci.yml"
   workflow_call: {}
 
@@ -36,3 +38,47 @@ jobs:
     uses: Depthmark/reusable-workflows/.github/workflows/ci-docker.yml@49768b9558ef68ebd60fceb26a8869cf4245a8b5 # v1.3.0
     permissions:
       contents: read
+
+  ci-helm:
+    uses: Depthmark/reusable-workflows/.github/workflows/ci-helm.yml@9e48100b350978920f74c2bc287ed77691d15da5 # v1.4.2
+    permissions:
+      contents: read
+    with:
+      chart-dir: deploy/helm/repo-settings
+      # The chart refuses to render without credentials.
+      render-values-file: deploy/helm/repo-settings/ci/default-values.yaml
+      # It compares READMEs only under charts/ and helm/, so a stale one here
+      # would pass. The chart-readme job checks it.
+      run-helm-docs: false
+
+  chart-readme:
+    name: Chart README
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: The chart's README is up to date
+        run: make -C deploy/helm helm-docs-check
+
+  # Installs the chart with the image built from the same commit.
+  chart-kind:
+    uses: Depthmark/reusable-workflows/.github/workflows/ci-helm-integration.yml@9e48100b350978920f74c2bc287ed77691d15da5 # v1.4.2
+    permissions:
+      contents: read
+    with:
+      chart-dir: deploy/helm/repo-settings
+      docker-image: ghcr.io/depthmark/repositories-settings:ci
+      helm-set-values: image.tag=ci
+      # The only configuration that starts without a GitHub App.
+      helm-values-files: deploy/helm/repo-settings/ci/unauthenticated-values.yaml
