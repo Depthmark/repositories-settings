@@ -32,7 +32,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────
   docker:
     needs: [ci]
-    uses: Depthmark/reusable-workflows/.github/workflows/docker-build-push.yml@49768b9558ef68ebd60fceb26a8869cf4245a8b5 # v1.3.0
+    uses: Depthmark/reusable-workflows/.github/workflows/docker-build-push.yml@4ad523cc920eaa88846baeaed5181f8d1d689043 # v1.4.1
     with:
       tag_name: ${{ inputs.tag_name || github.ref_name }}
       sign: true
