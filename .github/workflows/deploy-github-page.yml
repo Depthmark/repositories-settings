@@ -7,6 +7,10 @@ on:
     paths:
       - docs/**
       - .github/workflows/deploy-github-page.yml
+      # The header shows the version in this file.
+      # shortcut: it shows it before release.yml publishes the release, 9 to 40
+      # minutes so far; start this workflow from release.yml if that matters.
+      - .release-please-manifest.json
   workflow_dispatch:
 
 permissions: {}

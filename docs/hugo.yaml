@@ -11,46 +11,24 @@ defaultContentLanguageInSubdir: false
 disablePathToLower: true
 
 module:
+  # The header shows the current release, from release-please's manifest. Declaring
+  # one assets mount replaces the default, so that one is listed too.
+  mounts:
+    - source: assets
+      target: assets
+    - source: ../.release-please-manifest.json
+      target: assets/release.json
   imports:
+    # Theme, header, footer, fonts, colours and icons shared with the main
+    # Depthmark site.
+    - path: github.com/Depthmark/depthmark.github.io/kit
+    # The kit imports it too. Listed because Hugo reads go.mod only while some
+    # import is a module: with a local kit alone, it would fetch the newest Hextra.
     - path: github.com/imfing/hextra
 
-menu:
-  main:
-    - identifier: sectionGetStarted
-      name: Get Started
-      pageRef: /get-started
-      weight: 1
-    - identifier: sectionConcepts
-      name: Concepts
-      pageRef: /concepts
-      weight: 2
-    - identifier: sectionIntegrations
-      name: Integrations
-      pageRef: /integrations
-      weight: 3
-    - identifier: sectionOperations
-      name: Operations
-      pageRef: /operations
-      weight: 4
-    - identifier: sectionReference
-      name: Reference
-      pageRef: /reference
-      weight: 5
-    # Hextra renders the navbar search box only for a menu entry of type
-    # "search"; without it the index is built but unreachable on wide screens.
-    - identifier: search
-      name: Search
-      weight: 6
-      params:
-        type: search
-    - identifier: theme-toggle
-      weight: 7
-      params:
-        type: theme-toggle
-    - identifier: language-switch
-      weight: 8
-      params:
-        type: language-switch
+# Gives every page the sidebar with all sections, a breadcrumb and next links.
+cascade:
+  type: docs
 
 languages:
   en:
@@ -78,33 +56,12 @@ markup:
     noClasses: false
 
 params:
-  theme:
-    default: system
-    displayToggle: true
+  # Names the project in the shared header, which then shows the docs row.
+  project: repositories-settings
 
   editURL:
     enable: true
     base: https://github.com/Depthmark/repositories-settings/edit/main/docs
-
-  # Hextra swaps the two logos with the theme, so the wordmark stays legible
-  # on both. The favicon set in static/ replaces Hextra's own icons.
-  navbar:
-    displayTitle: false
-    displayLogo: true
-    logo:
-      path: images/logo.svg
-      dark: images/logo-dark.svg
-      width: 256
-      height: 56
-
-  footer:
-    enable: true
-    displayCopyright: true
-    displayPoweredBy: true
-    width: normal
-
-  page:
-    width: normal
 
   search:
     enable: true
