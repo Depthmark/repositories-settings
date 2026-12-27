@@ -2,22 +2,22 @@
 
 The site at [depthmark.github.io/repositories-settings](https://depthmark.github.io/repositories-settings/)
 is built from this directory with [Hugo](https://gohugo.io/) and the
-[Hextra](https://imfing.github.io/hextra/) theme, the same toolchain as
-github-sts. `deploy-github-page.yml` publishes it on every push to `main`
-that touches `docs/`, and `docs-check.yml` runs `make docs-check` on every
-pull request that touches `docs/` or the Helm chart in `deploy/helm/`.
+[kit](https://github.com/Depthmark/depthmark.github.io/tree/main/kit) that every
+Depthmark site shares, which brings the [Hextra](https://imfing.github.io/hextra/)
+theme. `deploy-github-page.yml` publishes it on every push to `main` that touches
+`docs/` or the released version, and `docs-check.yml` runs `make docs-check` on
+every pull request that touches `docs/` or the Helm chart in `deploy/helm/`.
 
 | Path | Holds |
 | --- | --- |
 | `content/en/` | The English pages, the source of every translation |
 | `content/fr/` | The French pages, one for each English page, at the same path |
-| `hugo.yaml` | Site configuration and the top menu |
-| `i18n/` | Labels the theme shows, per language |
-| `static/` | The logo and its dark-theme variant under `images/`, the favicon set that replaces Hextra's, and the settings files' JSON Schemas under `schemas/v1/`, which `make schemas` writes |
-| `assets/css/custom.css` | The Depthmark accent colour and the logo's responsive size |
+| `hugo.yaml` | Site configuration |
+| `static/` | The logo that the repository's README shows, under `images/`, and the settings files' JSON Schemas under `schemas/v1/`, which `make schemas` writes |
+| `layouts/docs/home.html`, `assets/css/site.css` | The home page and its styles. The kit draws every other page |
 | `scripts/` | The checks `make docs-check` runs |
 | `.hugo-version` | The Hugo version CI builds with |
-| `go.mod`, `go.sum` | The Hextra theme |
+| `go.mod`, `go.sum` | The commit of the kit, and the Hextra theme |
 | `documentation-contract.md` | Who owns which words, and the rules for links, anchors and languages |
 
 ## Edit a page
@@ -34,6 +34,21 @@ A new page needs the same `translationKey` in both languages. Link between
 pages with relative paths, such as `../../reference/api/#api-authentication`;
 a heading that another page links to keeps an explicit `{#id}`, so the
 anchor is the same in English and French.
+
+## Change the look
+
+The header, footer, fonts, colours and icons are the kit's, and change there. To
+try a local change to it here, name its folder:
+
+```bash
+HUGO_MODULE_REPLACEMENTS="github.com/Depthmark/depthmark.github.io/kit -> $HOME/path/to/kit" make docs-serve
+```
+
+Once it is merged, move the pin and commit `go.mod` and `go.sum`:
+
+```bash
+cd docs && hugo mod get github.com/Depthmark/depthmark.github.io/kit@main
+```
 
 ## Edit a Helm chart page
 
