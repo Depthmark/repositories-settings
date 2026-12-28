@@ -32,7 +32,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────
   docker:
     needs: [ci]
-    uses: Depthmark/reusable-workflows/.github/workflows/docker-build-push.yml@49768b9558ef68ebd60fceb26a8869cf4245a8b5 # v1.3.0
+    uses: Depthmark/reusable-workflows/.github/workflows/docker-build-push.yml@e984b65aef592c1412f9bb9cd326193863c14786 # v1.4.3
     with:
       tag_name: ${{ inputs.tag_name || github.ref_name }}
       sign: true
@@ -50,7 +50,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────
   helm:
     needs: [docker]
-    uses: Depthmark/reusable-workflows/.github/workflows/helm-package-push.yml@9e48100b350978920f74c2bc287ed77691d15da5 # v1.4.2
+    uses: Depthmark/reusable-workflows/.github/workflows/helm-package-push.yml@e984b65aef592c1412f9bb9cd326193863c14786 # v1.4.3
     with:
       tag_name: ${{ inputs.tag_name || github.ref_name }}
       chart-dir: deploy/helm/repo-settings
