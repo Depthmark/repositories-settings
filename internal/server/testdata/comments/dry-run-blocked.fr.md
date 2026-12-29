@@ -9,7 +9,7 @@ Corrigez la cause avant de fusionner. Causes fréquentes : une permission manqua
 
 | Ressource | Tentative | Raison |
 |-----------|-----------|--------|
-| `branches.main` | updated | PUT /repos/o/r/branches/main/protection: 403 Resource not accessible by integration \| missing administration |
+| `branches.main` | updated | `PUT /repos/o/r/branches/main/protection: 403 Resource not accessible by integration | missing administration` |
 
 </details>
 

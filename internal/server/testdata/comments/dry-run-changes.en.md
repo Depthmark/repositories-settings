@@ -9,7 +9,7 @@ These sections are configured in this repo but the deployment operator has disab
 
 | Resource | Reason |
 |----------|--------|
-| `secrets` | disabled by DISABLED_RESOURCES |
+| `secrets` | `disabled by DISABLED_RESOURCES` |
 
 </details>
 
@@ -20,7 +20,7 @@ These do not block the apply today.
 
 | Field | Policy | Reason |
 |-------|--------|--------|
-| `repository.visibility` | `locked` | the org will lock visibility on 2027-01-01 |
+| `repository.visibility` | `locked` | `the org will lock visibility on 2027-01-01` |
 
 </details>
 

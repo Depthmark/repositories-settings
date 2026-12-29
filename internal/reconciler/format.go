@@ -167,7 +167,7 @@ func writeViolationTable(b *strings.Builder, lang catalog.Language, vs []config.
 		return sorted[i].Message < sorted[j].Message
 	})
 	for _, v := range sorted {
-		fmt.Fprintf(b, "| `%s` | `%s` | %s |\n", v.Field, v.OrgPolicy, escapePipe(firstLine(v.Message)))
+		fmt.Fprintf(b, "| %s | %s | %s |\n", config.Fence(v.Field), config.Fence(v.OrgPolicy), config.Fence(firstLine(v.Message)))
 	}
 }
 
@@ -253,14 +253,14 @@ func skippedFromApplied(rs []applier.Result) []blockedEntry {
 func writeSkippedTable(b *strings.Builder, lang catalog.Language, entries []blockedEntry) {
 	b.WriteString(lang.TableHeader("", catalog.ColumnResource, catalog.ColumnReason))
 	for _, e := range entries {
-		fmt.Fprintf(b, "| `%s` | %s |\n", e.Resource, escapePipe(e.Reason))
+		fmt.Fprintf(b, "| %s | %s |\n", config.Fence(e.Resource), config.Fence(firstLine(e.Reason)))
 	}
 }
 
 func writeBlockedTable(b *strings.Builder, lang catalog.Language, entries []blockedEntry) {
 	b.WriteString(lang.TableHeader("", catalog.ColumnResource, catalog.ColumnAttempted, catalog.ColumnReason))
 	for _, e := range entries {
-		fmt.Fprintf(b, "| `%s` | %s | %s |\n", e.Resource, e.Action, escapePipe(e.Reason))
+		fmt.Fprintf(b, "| %s | %s | %s |\n", config.Fence(e.Resource), e.Action, config.Fence(firstLine(e.Reason)))
 	}
 }
 
@@ -269,8 +269,4 @@ func firstLine(s string) string {
 		return strings.TrimSpace(s[:i])
 	}
 	return strings.TrimSpace(s)
-}
-
-func escapePipe(s string) string {
-	return strings.ReplaceAll(s, "|", `\|`)
 }

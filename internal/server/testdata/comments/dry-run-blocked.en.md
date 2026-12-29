@@ -9,7 +9,7 @@ Resolve the underlying issue before merging. Common causes: missing GitHub App p
 
 | Resource | Attempted | Reason |
 |----------|-----------|--------|
-| `branches.main` | updated | PUT /repos/o/r/branches/main/protection: 403 Resource not accessible by integration \| missing administration |
+| `branches.main` | updated | `PUT /repos/o/r/branches/main/protection: 403 Resource not accessible by integration | missing administration` |
 
 </details>
 

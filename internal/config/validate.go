@@ -71,11 +71,11 @@ func Issue(p yamlstrict.Problem, lang catalog.Language) string {
 	msg := Message(p, lang)
 	switch {
 	case p.Line > 0 && p.Path != "":
-		return lang.Text(catalog.IssueAtLineAndPath, p.Line, quote(p.Path), msg)
+		return lang.Text(catalog.IssueAtLineAndPath, p.Line, Quote(p.Path), msg)
 	case p.Line > 0:
 		return lang.Text(catalog.IssueAtLine, p.Line, msg)
 	case p.Path != "":
-		return lang.Text(catalog.IssueAtPath, quote(p.Path), msg)
+		return lang.Text(catalog.IssueAtPath, Quote(p.Path), msg)
 	}
 	return msg
 }
@@ -91,7 +91,7 @@ func Message(p yamlstrict.Problem, lang catalog.Language) string {
 	}
 	switch p.Code {
 	case yamlstrict.CodeSyntax:
-		return lang.Text(catalog.IssueSyntax, quote(a(0)))
+		return lang.Text(catalog.IssueSyntax, Quote(a(0)))
 	case yamlstrict.CodeDocuments:
 		return lang.Text(catalog.IssueDocuments)
 	case yamlstrict.CodeUnknownField:
@@ -100,11 +100,11 @@ func Message(p yamlstrict.Problem, lang catalog.Language) string {
 		return lang.Text(catalog.IssueDuplicateKey, a(0))
 	case yamlstrict.CodeType:
 		if len(p.Args) > 2 {
-			return lang.Text(catalog.IssueTypeOneOf, quote(a(0)), quoteAll(p.Args[1:]))
+			return lang.Text(catalog.IssueTypeOneOf, Quote(a(0)), quoteAll(p.Args[1:]))
 		}
-		return lang.Text(catalog.IssueType, quote(a(0)), quote(a(1)))
+		return lang.Text(catalog.IssueType, Quote(a(0)), Quote(a(1)))
 	case yamlstrict.CodeBoolean:
-		return lang.Text(catalog.IssueBoolean, quote(a(0)))
+		return lang.Text(catalog.IssueBoolean, Quote(a(0)))
 	case yamlstrict.CodeRequired:
 		return lang.Text(catalog.IssueRequired)
 	case yamlstrict.CodeEnum:
@@ -112,9 +112,9 @@ func Message(p yamlstrict.Problem, lang catalog.Language) string {
 		if len(p.Args) > 1 {
 			allowed = p.Args[1:]
 		}
-		return lang.Text(catalog.IssueEnum, quoteAll(allowed), quote(a(0)))
+		return lang.Text(catalog.IssueEnum, quoteAll(allowed), Quote(a(0)))
 	case yamlstrict.CodeRange:
-		switch value, lo, hi := quote(a(0)), a(1), a(2); {
+		switch value, lo, hi := Quote(a(0)), a(1), a(2); {
 		case lo != "" && hi != "":
 			return lang.Text(catalog.IssueRangeBetween, lo, hi, value)
 		case lo != "":
@@ -125,20 +125,20 @@ func Message(p yamlstrict.Problem, lang catalog.Language) string {
 	case yamlstrict.CodeLength:
 		return lang.Text(catalog.IssueLength, a(1), a(0))
 	case yamlstrict.CodePattern:
-		return lang.Text(catalog.IssuePattern, quote(a(1)), quote(a(0)))
+		return lang.Text(catalog.IssuePattern, Quote(a(1)), Quote(a(0)))
 	case yamlstrict.CodeMinItems:
 		return lang.Text(catalog.IssueMinItems, a(1), a(0))
 	case yamlstrict.CodeMaxItems:
 		return lang.Text(catalog.IssueMaxItems, a(1), a(0))
 	case yamlstrict.CodeUnique:
-		return lang.Text(catalog.IssueUnique, quote(a(0)), a(1), quote(a(2)), quote(a(3)))
+		return lang.Text(catalog.IssueUnique, Quote(a(0)), a(1), Quote(a(2)), Quote(a(3)))
 	case yamlstrict.CodeURL:
 		if a(1) == "http" {
-			return lang.Text(catalog.IssueURLHTTP, quote(a(0)))
+			return lang.Text(catalog.IssueURLHTTP, Quote(a(0)))
 		}
-		return lang.Text(catalog.IssueURL, quote(a(0)))
+		return lang.Text(catalog.IssueURL, Quote(a(0)))
 	case yamlstrict.CodeContains:
-		return lang.Text(catalog.IssueContains, quote(a(1)), quote(a(0)))
+		return lang.Text(catalog.IssueContains, Quote(a(1)), Quote(a(0)))
 	case yamlstrict.CodeUnsupported:
 		if key, ok := unsupportedAdvice[a(0)]; ok {
 			return lang.Text(key)
@@ -147,26 +147,45 @@ func Message(p yamlstrict.Problem, lang catalog.Language) string {
 	case CodeUnknownFile:
 		return lang.Text(catalog.IssueUnknownFile)
 	case CodePathSegment:
-		return lang.Text(catalog.IssuePathSegment, quote(a(0)))
+		return lang.Text(catalog.IssuePathSegment, Quote(a(0)))
 	}
 	// A code without help is a bug TestMessage_EveryCodeHasHelp catches;
 	// the code itself still tells the reader which rule broke.
-	return quote(string(p.Code))
+	return Quote(string(p.Code))
 }
 
-// quote renders a value the reader wrote as a Markdown code span, so the
+// Quote renders a value the reader wrote as a Markdown code span, so the
 // PR comment shows it as written: no mention, link or emphasis reaches
 // GitHub. A line break reads as a space, and a long value is cut.
-func quote(s string) string {
-	s = strings.Map(func(r rune) rune {
+func Quote(s string) string {
+	return Fence(truncateRunes(flattenSpace(s)))
+}
+
+// Fence renders a value as a Markdown code span that the value cannot
+// break out of, without cutting it: render sites that must show a value
+// whole (a diff's before and after, a resource name) use Fence, and the
+// validation messages that Quote shortens keep their own length cap.
+func Fence(s string) string {
+	return fence(flattenSpace(s))
+}
+
+func flattenSpace(s string) string {
+	return strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\r' || r == '\t' {
 			return ' '
 		}
 		return r
 	}, s)
+}
+
+func truncateRunes(s string) string {
 	if utf8.RuneCountInString(s) > maxQuotedRunes {
-		s = string([]rune(s)[:maxQuotedRunes]) + "…"
+		return string([]rune(s)[:maxQuotedRunes]) + "…"
 	}
+	return s
+}
+
+func fence(s string) string {
 	if s == "" {
 		return "`\"\"`"
 	}
@@ -182,7 +201,7 @@ func quote(s string) string {
 func quoteAll(values []string) string {
 	out := make([]string, len(values))
 	for i, v := range values {
-		out[i] = quote(v)
+		out[i] = Quote(v)
 	}
 	return strings.Join(out, ", ")
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Depthmark/repositories-settings/internal/applier"
 	"github.com/Depthmark/repositories-settings/internal/catalog"
+	"github.com/Depthmark/repositories-settings/internal/config"
 	"github.com/Depthmark/repositories-settings/internal/diff"
 )
 
@@ -144,15 +145,41 @@ func TestFormatReportMarkdown_TrimsMultilineErrors(t *testing.T) {
 	}
 }
 
-func TestFormatReportMarkdown_EscapesPipeInError(t *testing.T) {
+func TestFormatReportMarkdown_FencesErrorWithPipe(t *testing.T) {
 	rep := &Report{
 		Applied: []applier.Result{
 			{Resource: "x", Action: applier.Updated, Success: false, Error: "a | b | c"},
 		},
 	}
 	out := FormatReportMarkdown(rep, catalog.English)
-	if !strings.Contains(out, `a \| b \| c`) {
-		t.Fatalf("expected pipes escaped:\n%s", out)
+	// Fenced inside a code span, the pipe cannot split the table row.
+	if !strings.Contains(out, "`a | b | c`") {
+		t.Fatalf("expected fenced error:\n%s", out)
+	}
+}
+
+func TestFormatReportMarkdown_FencesAttackerControlledValues(t *testing.T) {
+	rep := &Report{
+		Violations: []config.PolicyViolation{
+			{Field: "rulesets.`x`.rules", Message: "Team `x` exceeds\nmax", OrgPolicy: "rulesets.min", Severity: config.SevError},
+		},
+		Applied: []applier.Result{
+			{Resource: "teams.`x`", Action: applier.Updated, Success: false, Error: "bad `value`\nsecond line"},
+		},
+	}
+	out := FormatReportMarkdown(rep, catalog.English)
+	for _, want := range []string{
+		config.Fence("rulesets.`x`.rules"),
+		config.Fence("Team `x` exceeds"),
+		config.Fence("teams.`x`"),
+		config.Fence("bad `value`"),
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "| `rulesets.`x`.rules` |") {
+		t.Fatalf("single-fence breakout survived:\n%s", out)
 	}
 }
 
