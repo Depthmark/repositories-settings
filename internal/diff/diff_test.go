@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Depthmark/repositories-settings/internal/catalog"
+	"github.com/Depthmark/repositories-settings/internal/config"
 )
 
 func TestFieldsIgnoresUnmanaged(t *testing.T) {
@@ -233,6 +234,28 @@ func TestFormatMarkdown_NoChangeWrappedInDetails(t *testing.T) {
 // `INC-<num>` rendering bug — encoding/json escapes those
 // chars by default for HTML safety, but our output goes inside
 // backticks where escaping is harmful.
+func TestFormatMarkdown_FencesAttackerControlledValues(t *testing.T) {
+	out := FormatMarkdown([]Diff{
+		{Resource: "teams.`x`", Action: Create, Changes: []FieldChange{
+			{Path: "permission", To: "push"},
+			{Path: "description", To: "a`b"},
+		}},
+		{Resource: "autolinks.line\nbreak", Action: Noop},
+	}, catalog.English)
+	for _, want := range []string{
+		config.Fence("teams.`x`"),
+		config.Fence("autolinks.line\nbreak"),
+		"``\"a`b\"``",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "- `teams.`x`") {
+		t.Fatalf("single-fence breakout survived:\n%s", out)
+	}
+}
+
 func TestFormatMarkdown_StringValuesAreNotHTMLEscaped(t *testing.T) {
 	out := FormatMarkdown([]Diff{
 		{Resource: "autolinks.INC-", Action: Create,

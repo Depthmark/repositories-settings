@@ -9,7 +9,7 @@ Ces règles viennent du dépôt d'administration de l'organisation, pas de ce d�
 
 | Champ | Politique | Raison |
 |-------|-----------|--------|
-| `repository.visibility` | `locked` | visibility is locked to private by the org |
+| `repository.visibility` | `locked` | `visibility is locked to private by the org` |
 
 </details>
 
@@ -20,7 +20,7 @@ Ces avertissements ne bloquent pas l'application pour l'instant.
 
 | Champ | Politique | Raison |
 |-------|-----------|--------|
-| `repository.has_wiki` | `allowed_values` | has_wiki must be false |
+| `repository.has_wiki` | `allowed_values` | `has_wiki must be false` |
 
 </details>
 

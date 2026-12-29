@@ -593,7 +593,7 @@ func formatApplyReport(rep *reconciler.Report, lang catalog.Language) string {
 			if r.Success {
 				continue
 			}
-			fmt.Fprintf(&b, "  - `%s`: %s\n", r.Resource, r.Error)
+			fmt.Fprintf(&b, "  - %s: %s\n", config.Fence(r.Resource), config.Fence(r.Error))
 		}
 	}
 	return b.String()

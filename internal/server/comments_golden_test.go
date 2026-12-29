@@ -110,6 +110,25 @@ func goldenConfigError(name, content string) error {
 	return err
 }
 
+// TestFormatApplyReport_FencesAttackerValues pins that the apply report
+// fences a resource name and an error that carry backticks or newlines.
+func TestFormatApplyReport_FencesAttackerValues(t *testing.T) {
+	out := formatApplyReport(&reconciler.Report{Applied: []applier.Result{
+		{Resource: "teams.`x`", Action: applier.Created, Error: "bad `value`\nsecond line"},
+	}}, catalog.English)
+	for _, want := range []string{
+		config.Fence("teams.`x`"),
+		config.Fence("bad `value` second line"),
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "  - `teams.`x`: ") {
+		t.Fatalf("single-fence breakout survived:\n%s", out)
+	}
+}
+
 // TestComments_MatchGoldenFiles pins every PR comment body in every
 // language byte for byte, so a wording change shows in review as a diff of
 // what readers will see. The English files are the comments as they were

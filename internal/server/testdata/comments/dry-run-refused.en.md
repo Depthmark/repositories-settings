@@ -9,7 +9,7 @@ These are set by the organization's admin repository, not by this repository. Re
 
 | Field | Policy | Reason |
 |-------|--------|--------|
-| `repository.visibility` | `locked` | visibility is locked to private by the org |
+| `repository.visibility` | `locked` | `visibility is locked to private by the org` |
 
 </details>
 
@@ -20,7 +20,7 @@ These do not block the apply today.
 
 | Field | Policy | Reason |
 |-------|--------|--------|
-| `repository.has_wiki` | `allowed_values` | has_wiki must be false |
+| `repository.has_wiki` | `allowed_values` | `has_wiki must be false` |
 
 </details>
 

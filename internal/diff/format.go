@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Depthmark/repositories-settings/internal/catalog"
+	"github.com/Depthmark/repositories-settings/internal/config"
 )
 
 // FormatMarkdown renders an actionable diff list as a sectioned report.
@@ -95,7 +96,7 @@ func writeNoopSection(b *strings.Builder, lang catalog.Language, ds []Diff) {
 	}
 	fmt.Fprintf(b, "<details>\n<summary>✅ %s</summary>\n\n", lang.Text(catalog.DiffUnchanged, len(ds)))
 	for _, d := range ds {
-		fmt.Fprintf(b, "- `%s`\n", d.Resource)
+		fmt.Fprintf(b, "- %s\n", config.Fence(d.Resource))
 	}
 	b.WriteString("\n</details>\n\n")
 }
@@ -108,12 +109,12 @@ func writeNoopSection(b *strings.Builder, lang catalog.Language, ds []Diff) {
 // Add table.
 func writeDiffEntries(b *strings.Builder, lang catalog.Language, ds []Diff, action Action) {
 	for _, d := range ds {
-		fmt.Fprintf(b, "- `%s`\n", d.Resource)
+		fmt.Fprintf(b, "- %s\n", config.Fence(d.Resource))
 		rows := visibleChanges(d)
 		if len(rows) > 0 {
 			b.WriteString(lang.TableHeader("  ", catalog.ColumnField, catalog.ColumnChange))
 			for _, c := range rows {
-				fmt.Fprintf(b, "  | `%s` | %s |\n", c.Path, formatChange(c, action))
+				fmt.Fprintf(b, "  | %s | %s |\n", config.Fence(c.Path), formatChange(c, action))
 			}
 			b.WriteString("\n")
 		}
@@ -189,6 +190,8 @@ func formatChange(c FieldChange, action Action) string {
 // look like raw escapes in the PR comment. The output of this
 // function lands inside backticks (no HTML interpretation), so
 // escaping is unnecessary and actively harmful to readability.
+// config.Fence wraps the whole literal, so a string value holding a
+// backtick or a newline cannot break out of the code span.
 func fmtVal(v any) string {
 	if v == nil {
 		return "—"
@@ -197,8 +200,8 @@ func fmtVal(v any) string {
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
-		return fmt.Sprintf("`%v`", v)
+		return config.Fence(fmt.Sprintf("%v", v))
 	}
 	s := strings.TrimSuffix(buf.String(), "\n")
-	return "`" + s + "`"
+	return config.Fence(s)
 }

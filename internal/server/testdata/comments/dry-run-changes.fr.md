@@ -9,7 +9,7 @@ Ces sections sont configurées dans ce dépôt, mais l'opérateur du déploiemen
 
 | Ressource | Raison |
 |-----------|--------|
-| `secrets` | disabled by DISABLED_RESOURCES |
+| `secrets` | `disabled by DISABLED_RESOURCES` |
 
 </details>
 
@@ -20,7 +20,7 @@ Ces avertissements ne bloquent pas l'application pour l'instant.
 
 | Champ | Politique | Raison |
 |-------|-----------|--------|
-| `repository.visibility` | `locked` | the org will lock visibility on 2027-01-01 |
+| `repository.visibility` | `locked` | `the org will lock visibility on 2027-01-01` |
 
 </details>
 

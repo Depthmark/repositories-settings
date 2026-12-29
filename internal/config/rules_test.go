@@ -172,7 +172,7 @@ func TestMessage_EveryCodeHasHelp(t *testing.T) {
 	for _, code := range allCodes() {
 		p := yamlstrict.Problem{Code: code, Args: sample[code]}
 		en, fr := Message(p, catalog.English), Message(p, catalog.French)
-		if en == quote(string(code)) || fr == quote(string(code)) {
+		if en == Quote(string(code)) || fr == Quote(string(code)) {
 			t.Errorf("%s: Message falls back to the bare code: add its catalog entry", code)
 		}
 		if en == fr {
@@ -207,8 +207,8 @@ func TestIssue_SaysWhereAndQuotesTheValue(t *testing.T) {
 		strings.Repeat("x", 100): "`" + strings.Repeat("x", maxQuotedRunes) + "…`",
 	}
 	for in, want := range tests {
-		if got := quote(in); got != want {
-			t.Errorf("quote(%q) = %q, want %q", in, got, want)
+		if got := Quote(in); got != want {
+			t.Errorf("Quote(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
