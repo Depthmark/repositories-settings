@@ -30,8 +30,13 @@ type ghStub struct {
 
 	// headSHA and baseRef are the head and the base of pull request 42;
 	// a non-zero pullStatus fails its lookup with that status instead.
-	headSHA, baseRef string
-	pullStatus       int
+	// pullUser, headRepo and baseRepo are who opened pull request 42 and
+	// where its head lives, the facts a recheck and a check re-run repeat
+	// the trust check on.
+	headSHA, baseRef   string
+	pullStatus         int
+	pullUser           string
+	headRepo, baseRepo string
 	// permission and roleName answer the collaborator permission lookup;
 	// a non-zero permStatus fails it with that status instead.
 	permission, roleName string
@@ -61,6 +66,7 @@ func newGHStub(t *testing.T) *ghStub {
 	t.Helper()
 	g := &ghStub{
 		headSHA: "headsha", baseRef: "main", permission: "write", roleName: "write",
+		pullUser: "alice", headRepo: "o/r", baseRepo: "o/r",
 		files: []map[string]any{settingsFile},
 	}
 	g.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +100,10 @@ func newGHStub(t *testing.T) *ghStub {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"number": 42, "head": map[string]any{"sha": g.headSHA}, "base": map[string]any{"ref": g.baseRef},
+				"number": 42,
+				"user":   map[string]any{"login": g.pullUser},
+				"head":   map[string]any{"sha": g.headSHA, "repo": map[string]any{"full_name": g.headRepo}},
+				"base":   map[string]any{"ref": g.baseRef, "repo": map[string]any{"full_name": g.baseRepo}},
 			})
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/repos/o/r/collaborators/") &&
 			strings.HasSuffix(r.URL.Path, "/permission"):

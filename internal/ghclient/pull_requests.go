@@ -11,18 +11,27 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/ghapi"
 )
 
-// PullRequestRefs is where a pull request comes from and goes to.
+// PullRequestRefs is where a pull request comes from and goes to, and who
+// opened it: the facts of the trust check a recheck must repeat.
 type PullRequestRefs struct {
 	// HeadSHA is the commit at the head of the pull request.
 	HeadSHA string
 	// BaseRef is the branch the pull request merges into, without
 	// "refs/heads/".
 	BaseRef string
+	// Author is the login that opened the pull request, empty when GitHub
+	// sends none.
+	Author string
+	// HeadRepo and BaseRepo are owner/name of the head's repository, empty
+	// when GitHub sends none (a deleted fork), and of the repository the
+	// pull request is in.
+	HeadRepo, BaseRepo string
 }
 
-// PullRequestRefs returns the head commit and the base branch of a pull
-// request. An issue_comment payload carries neither, so a PR command looks
-// them up to read the settings the pull request proposes.
+// PullRequestRefs returns the head commit, the base branch, the author
+// and the head and base repositories of a pull request. An issue_comment
+// payload carries none of them, so a PR command looks them up to read the
+// settings the pull request proposes and to repeat the trust check.
 func (c *Client) PullRequestRefs(ctx context.Context, repo config.Repo, number int) (PullRequestRefs, error) {
 	pr, _, err := c.gh.PullRequests.Get(
 		WithCall(ctx, PriorityPRCheck, repo.Owner, ghapi.RoutePullRequest),
@@ -30,7 +39,13 @@ func (c *Client) PullRequestRefs(ctx context.Context, repo config.Repo, number i
 	if err != nil {
 		return PullRequestRefs{}, fmt.Errorf("getting pull request %d: %w", number, err)
 	}
-	refs := PullRequestRefs{HeadSHA: pr.GetHead().GetSHA(), BaseRef: pr.GetBase().GetRef()}
+	refs := PullRequestRefs{
+		HeadSHA:  pr.GetHead().GetSHA(),
+		BaseRef:  pr.GetBase().GetRef(),
+		Author:   pr.GetUser().GetLogin(),
+		HeadRepo: pr.GetHead().GetRepo().GetFullName(),
+		BaseRepo: pr.GetBase().GetRepo().GetFullName(),
+	}
 	if refs.HeadSHA == "" {
 		return PullRequestRefs{}, errors.New("pull request has no head SHA")
 	}

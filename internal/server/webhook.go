@@ -261,6 +261,10 @@ func (h *webhookHandler) handleIssueComment(w http.ResponseWriter, ctx context.C
 			HeadSHA:        refs.HeadSHA,
 			IntoDefault:    defaultBranch != "" && refs.BaseRef == defaultBranch,
 			MayHaveComment: true,
+			// A recheck must pass the same trust check as the
+			// pull_request event: its head repo and author come from
+			// the looked-up pull request, never from the comment.
+			Trust: &prTrust{Author: refs.Author, HeadRepo: refs.HeadRepo, BaseRepo: refs.BaseRepo},
 		}, reviewAlways)
 	case CmdApply:
 		if !h.authorizeApply(w, ctx, repo, p.Issue.Number, p.Comment.User.Login) {
@@ -324,8 +328,9 @@ type prTarget struct {
 	// settings must rewrite.
 	MayHaveComment bool
 	// Trust, when set, is checked before a pull request that changes
-	// settings reads any live state. The pull_request event sets it; a
-	// re-run of the check needs write access on GitHub's side.
+	// settings reads any live state. Every caller sets it: the
+	// pull_request event from the payload, a recheck and a re-run of the
+	// check from the looked-up pull request.
 	Trust *prTrust
 }
 
@@ -379,7 +384,14 @@ func (h *webhookHandler) reviewPullRequest(w http.ResponseWriter, ctx context.Co
 			check.off = true
 		}
 	}
-	if pr.Trust != nil && !h.trusted(w, ctx, repo, pr, check) {
+	if pr.Trust == nil {
+		// Every caller sets Trust; without it the bot cannot vouch for
+		// the head or the author, so it refuses the check rather than
+		// dry-running and publishing live state.
+		h.refuseReview(w, ctx, repo, pr, check, "trusted context missing", lang.Text(catalog.CheckTitleRefusedNoTrust))
+		return
+	}
+	if !h.trusted(w, ctx, repo, pr, check) {
 		return
 	}
 	check.start(ctx)
@@ -422,13 +434,11 @@ func (h *webhookHandler) reviewPullRequest(w http.ResponseWriter, ctx context.Co
 
 // trusted reports whether pr may be dry-run: its head is a branch of
 // repo, and its author holds write, maintain or admin there. Otherwise it
-// finishes the check neutral from the payload alone, writes the reason and
-// returns false: nothing live is read and no comment is posted, so nobody
-// outside the repository can make the bot publish its live settings. A
-// failed permission lookup fails the check with its trace ID instead, never
-// falling back to the payload's author_association, so an outage neither
-// widens who gets a dry run nor passes a required check; a re-run, which
-// needs write access, reviews the pull request.
+// fails the check, writes the reason and returns false: nothing live is
+// read and no comment is posted, and no later event turns the check green,
+// so a fork never changes the repository's settings. A failed permission
+// lookup fails the check with its trace ID, never falling back to the
+// payload's author_association; a re-run looks the permission up again.
 func (h *webhookHandler) trusted(w http.ResponseWriter, ctx context.Context, repo config.Repo, pr prTarget, check *prCheck) bool {
 	lang := h.deps.Language
 	t := pr.Trust
@@ -437,7 +447,11 @@ func (h *webhookHandler) trusted(w http.ResponseWriter, ctx context.Context, rep
 		base = repo.String()
 	}
 	if t.HeadRepo == "" || !strings.EqualFold(t.HeadRepo, base) {
-		h.notReviewed(w, ctx, repo, pr, check, "pull request from a fork", lang.Text(catalog.CheckTitleNotReviewedFork))
+		h.refuseReview(w, ctx, repo, pr, check, "pull request from a fork", lang.Text(catalog.CheckTitleRefusedFork))
+		return false
+	}
+	if t.Author == "" {
+		h.refuseReview(w, ctx, repo, pr, check, "author below write permission", lang.Text(catalog.CheckTitleRefusedAuthor))
 		return false
 	}
 	perm, err := h.deps.Client.CollaboratorPermission(ctx, repo, t.Author)
@@ -450,19 +464,23 @@ func (h *webhookHandler) trusted(w http.ResponseWriter, ctx context.Context, rep
 		return false
 	}
 	if !CanApply(perm) {
-		h.notReviewed(w, ctx, repo, pr, check, "author below write permission", lang.Text(catalog.CheckTitleNotReviewedAuthor))
+		h.refuseReview(w, ctx, repo, pr, check, "author below write permission", lang.Text(catalog.CheckTitleRefusedAuthor))
 		return false
 	}
 	return true
 }
 
-// notReviewed finishes the check of a pull request trusted refused, and
+// refuseReview fails the check of a pull request trusted refused, and
 // answers the delivery with the reason.
-func (h *webhookHandler) notReviewed(w http.ResponseWriter, ctx context.Context, repo config.Repo, pr prTarget, check *prCheck, reason, title string) {
-	h.deps.Logger.Info("dry run skipped",
-		"repo", repo.String(), "pr", pr.Number, "user", pr.Trust.Author, "reason", reason)
-	check.finish(ctx, conclusionNeutral, title, h.deps.Language.Text(catalog.CheckNotReviewedDetail), "")
-	writeJSON(w, http.StatusOK, map[string]any{"received": true, "skipped": reason})
+func (h *webhookHandler) refuseReview(w http.ResponseWriter, ctx context.Context, repo config.Repo, pr prTarget, check *prCheck, reason, title string) {
+	user := ""
+	if pr.Trust != nil {
+		user = pr.Trust.Author
+	}
+	h.deps.Logger.Info("dry run refused",
+		"repo", repo.String(), "pr", pr.Number, "user", user, "reason", reason)
+	check.finish(ctx, conclusionFailure, title, h.deps.Language.Text(catalog.CheckRefusedDetail), "")
+	writeJSON(w, http.StatusOK, map[string]any{"received": true, "refused": reason})
 }
 
 // noSettingsChanges answers a pull request whose head changes no settings.
@@ -527,16 +545,30 @@ func (h *webhookHandler) handleCheckSuite(w http.ResponseWriter, ctx context.Con
 }
 
 // rerun reviews headSHA again for the first of prs that merges into the
-// default branch, as its pull_request event would. GitHub lists no pull
-// request for a head pushed to a fork, so such a re-run is acknowledged.
+// default branch, as its pull_request event would. The re-run data GitHub
+// sends carries no author and no full repository name, only each pull
+// request's number, so the trust check looks the pull request up, exactly
+// as a recheck does. GitHub lists no pull request for a head pushed to a
+// fork, so such a re-run is acknowledged and its failed check stays.
 func (h *webhookHandler) rerun(w http.ResponseWriter, ctx context.Context, repo config.Repo, p genericPayload, headSHA string, prs []*github.PullRequest) {
 	defaultBranch := strings.TrimSpace(p.Repository.DefaultBranch)
 	for _, pr := range prs {
-		if defaultBranch == "" || pr.GetBase().GetRef() != defaultBranch || headSHA == "" {
+		if headSHA == "" || defaultBranch == "" {
+			break
+		}
+		refs, err := h.deps.Client.PullRequestRefs(ctx, repo, pr.GetNumber())
+		if err != nil {
+			check := &prCheck{h: h, repo: repo, pr: pr.GetNumber(), headSHA: headSHA}
+			check.unfinished(ctx)
+			h.fail(w, ctx, err)
+			return
+		}
+		if refs.BaseRef != defaultBranch {
 			continue
 		}
 		h.reviewPullRequest(w, ctx, repo, prTarget{
 			Number: pr.GetNumber(), HeadSHA: headSHA, IntoDefault: true, MayHaveComment: true,
+			Trust: &prTrust{Author: refs.Author, HeadRepo: refs.HeadRepo, BaseRepo: refs.BaseRepo},
 		}, reviewChanges)
 		return
 	}

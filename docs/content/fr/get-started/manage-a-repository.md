@@ -15,8 +15,9 @@ partir de ses webhooks :
    les changements prévus, ou les erreurs de validation, dans un commentaire
    épinglé, et rend son verdict dans la vérification `repo-settings`. Une
    demande de tirage depuis un fork, ou ouverte par un utilisateur sous la
-   permission write, n'a ni simulation ni commentaire : sa vérification est
-   `neutral`, examinez donc ses changements vous-même.
+   permission write, ne change jamais les paramètres : elle n'a ni
+   simulation ni commentaire, et sa vérification échoue. Pour reprendre un
+   tel changement, ouvrez-le de nouveau depuis une branche du dépôt.
 3. Fusionnez-la. La poussée vers la branche par défaut applique la
    configuration. Utilisez les [commandes de PR](../../reference/pr-commands/)
    pour rafraîchir le diff ou réappliquer sans nouveau commit.
@@ -67,14 +68,17 @@ vers la branche par défaut :
 | Conclusion | Quand |
 | ---------- | ----- |
 | `success`  | La demande de tirage ne modifie rien sous `.github/settings/`, ou ses paramètres correspondent déjà à GitHub |
-| `neutral`  | Ses paramètres appliquent des changements à la fusion, ou elle n'a pas eu de simulation : elle vient d'un fork, ou son auteur a moins que la permission write |
-| `failure`  | Ses paramètres sont invalides, une section ne peut pas s'appliquer, la politique de l'organisation les refuse, ou la simulation n'a pas pu se terminer |
+| `neutral`  | Ses paramètres appliquent des changements à la fusion |
+| `failure`  | Ses paramètres sont invalides, une section ne peut pas s'appliquer, la politique de l'organisation les refuse, ou la simulation n'a pas pu se terminer ; ou elle change des paramètres depuis un fork, ou son auteur a moins que la permission write, ce qu'aucune relance ni commande ne change |
 
 Un ruleset qui exige la vérification laisse fusionner une demande de tirage
 sur `success` et `neutral`. Associez la vérification à l'ID de l'App, affiché
 sur la page de paramètres de l'App, pour qu'aucun workflow ni aucune autre
-App ne puisse la publier. GitHub accepte l'App comme source une fois qu'elle a
-publié la vérification : ouvrez d'abord une demande de tirage.
+App ne puisse la publier, et ne donnez à la règle aucun acteur de
+contournement : la vérification est ce qui empêche un fork de changer vos
+paramètres, puisqu'une fois ses commits fusionnés, l'App les applique comme
+les autres. GitHub accepte l'App comme source une fois qu'elle a publié la
+vérification : ouvrez d'abord une demande de tirage.
 
 Pour un dépôt, ajoutez le ruleset à `.github/settings/rulesets.yml`, à côté
 des rulesets que le fichier liste déjà :

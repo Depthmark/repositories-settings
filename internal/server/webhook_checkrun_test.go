@@ -351,20 +351,31 @@ func checkSuiteEvent(action string, prs ...map[string]any) string {
 	})
 }
 
-// pullInto is a pull request entry of a check payload, into base.
+// pullInto is a pull request entry of a check payload, into base, exactly
+// as GitHub's re-run data sends it: a number, the branches' refs and the
+// head's repository by id and name only — no author, no head SHA and no
+// full repository name, which is why a re-run looks the pull request up.
 func pullInto(base string) map[string]any {
-	return map[string]any{"number": 42, "head": map[string]any{"sha": "rerunsha"}, "base": map[string]any{"ref": base}}
+	return map[string]any{
+		"id":     7,
+		"number": 42,
+		"head":   map[string]any{"ref": "feature", "repo": map[string]any{"id": 1, "name": "r"}},
+		"base":   map[string]any{"ref": base, "repo": map[string]any{"id": 1, "name": "r"}},
+	}
 }
 
 // Re-running the repo-settings check, alone or with the whole suite,
-// reviews the pull request again; any other check run event is ignored.
+// looks the pull request up and reviews it again; any other check run
+// event is ignored.
 func TestWebhook_CheckRerequested(t *testing.T) {
 	tests := []struct {
 		name      string
 		event     string
 		payload   string
+		baseRef   string
 		wantRerun bool
 		wantSkip  string
+		lookups   int
 	}{
 		{name: "check run re-run", event: "check_run", payload: checkRunEvent("rerequested", "repo-settings", pullInto("main")), wantRerun: true},
 		{name: "check suite re-run", event: "check_suite", payload: checkSuiteEvent("rerequested", pullInto("main")), wantRerun: true},
@@ -373,12 +384,15 @@ func TestWebhook_CheckRerequested(t *testing.T) {
 		{name: "check suite requested", event: "check_suite", payload: checkSuiteEvent("requested", pullInto("main")), wantSkip: "unhandled action"},
 		{name: "head pushed to a fork", event: "check_run", payload: checkRunEvent("rerequested", "repo-settings"), wantSkip: "no pull request into the default branch"},
 		{name: "pull request into another branch", event: "check_run", payload: checkRunEvent("rerequested", "repo-settings", pullInto("release")),
-			wantSkip: "no pull request into the default branch"},
+			baseRef: "release", wantSkip: "no pull request into the default branch", lookups: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			gh := newGHStub(t)
 			defer gh.close()
+			if tt.baseRef != "" {
+				gh.baseRef = tt.baseRef
+			}
 			var refs []string
 			s := newServer(t, gh, describedAs("from-head", &refs))
 
@@ -387,10 +401,14 @@ func TestWebhook_CheckRerequested(t *testing.T) {
 				t.Fatalf("status = %d, want 200: %s", rr.Code, rr.Body.String())
 			}
 			if !tt.wantRerun {
-				if !strings.Contains(rr.Body.String(), tt.wantSkip) || len(gh.requests()) != 0 {
-					t.Fatalf("got %s and GitHub calls %v, want skipped %q and no call", rr.Body.String(), gh.requests(), tt.wantSkip)
+				if !strings.Contains(rr.Body.String(), tt.wantSkip) || gh.count(http.MethodGet, "/repos/o/r/pulls/42") != tt.lookups {
+					t.Fatalf("got %s and %d pull request lookups, want skipped %q with %d lookups",
+						rr.Body.String(), gh.count(http.MethodGet, "/repos/o/r/pulls/42"), tt.wantSkip, tt.lookups)
 				}
 				return
+			}
+			if got := gh.count(http.MethodGet, "/repos/o/r/pulls/42"); got != 1 {
+				t.Fatalf("pull request lookups = %d, want 1: the re-run data names no author and no full repository name", got)
 			}
 			if len(refs) != 1 || refs[0] != "rerunsha" {
 				t.Fatalf("settings refs = %q, want a dry run of the re-run head", refs)

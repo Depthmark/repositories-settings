@@ -24,7 +24,7 @@ shows how to create the App from it.
 | `repository_custom_properties: write` | repo  | reading and writing custom-property values on repos                                                     |
 | `contents: read`                    | repo  | reading `.github/settings/*.yml` from the default branch and PR head                                    |
 | `metadata: read`                    | repo  | mandatory for any App installation; also required by GraphQL prefetch and the commenter's permission lookup for `apply` |
-| `pull_requests: write`              | repo  | the sticky dry-run comment on `pull_request.opened`/`synchronize`, the reply to a PR command, the PR head lookup for `recheck`, and the file list that says whether a pull request changes settings |
+| `pull_requests: write`              | repo  | the sticky dry-run comment on `pull_request.opened`/`synchronize`, the reply to a PR command, the PR head lookup for `recheck` and a check re-run, and the file list that says whether a pull request changes settings |
 | `checks: write`                     | repo  | the `repo-settings` check run on each pull request into the default branch, which a ruleset can require |
 | `issues: read`                      | repo  | dependency of `pull_requests` permission family in GitHub's model                                       |
 | `members: write`                    | org   | `PUT/DELETE /orgs/:org/teams/:slug/repos/...` to bind/unbind teams                                      |
@@ -36,10 +36,10 @@ shows how to create the App from it.
 | Event           | Action(s)                                | Effect                                                       |
 | --------------- | ---------------------------------------- | ------------------------------------------------------------ |
 | `push`          | (any)                                    | Reconcile when, and only when, the pushed ref is the repository's default branch |
-| `pull_request`  | `opened`, `synchronize`, `reopened`      | Into the default branch only: the `repo-settings` check, and a dry run + sticky diff/error comment when it changes `.github/settings/`, if its head is a branch of the repository and its author has write, maintain or admin; otherwise a `neutral` check that reads no live setting |
+| `pull_request`  | `opened`, `synchronize`, `reopened`      | Into the default branch only: the `repo-settings` check, and a dry run + sticky diff/error comment when it changes `.github/settings/`, if its head is a branch of the repository and its author has write, maintain or admin; otherwise a failing check that reads no live setting |
 | `pull_request`  | `closed` (merged only)                   | Reconcile the repository's current default branch            |
 | `issue_comment` | `created` (PRs only)                     | Parse `@repo-settings <verb>` and dispatch the command       |
-| `check_run`     | `rerequested` (`repo-settings` only)     | Review the pull request again, as its `pull_request` event did |
+| `check_run`     | `rerequested` (`repo-settings` only)     | Review the pull request again, as its `pull_request` event did, after looking it up for the trust check |
 | `check_suite`   | `rerequested`                            | The same, for "Re-run all checks"                            |
 | Settings events, see [Settings drift](../../concepts/drift/) | see that page | Report drift; never apply                  |
 
