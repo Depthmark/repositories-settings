@@ -66,9 +66,10 @@ const (
 	// comment of a pull request that no longer changes settings.
 	CheckTitleNoSettingsChanges
 	CheckNoSettingsChangesDetail
-	CheckTitleNotReviewedFork
-	CheckTitleNotReviewedAuthor
-	CheckNotReviewedDetail
+	CheckTitleRefusedFork
+	CheckTitleRefusedAuthor
+	CheckTitleRefusedNoTrust
+	CheckRefusedDetail
 	CheckTitleSettingsMatch
 	CheckTitleChangesOnMerge
 	CheckTitleBlocked
@@ -297,17 +298,21 @@ var entries = map[Key]map[Language]string{
 		English: "This pull request changes no file under `.github/settings/`, so repo-settings ran no dry run.",
 		French:  "Cette demande de tirage ne modifie aucun fichier sous `.github/settings/`, donc repo-settings n'a lancé aucune simulation.",
 	},
-	CheckTitleNotReviewedFork: {
-		English: "Not reviewed: pull request from a fork",
-		French:  "Non examinée : demande de tirage depuis un fork",
+	CheckTitleRefusedFork: {
+		English: "Refused: settings changes from a fork",
+		French:  "Refusée : changements de paramètres depuis un fork",
 	},
-	CheckTitleNotReviewedAuthor: {
-		English: "Not reviewed: author below write permission",
-		French:  "Non examinée : auteur sous la permission write",
+	CheckTitleRefusedAuthor: {
+		English: "Refused: author below write permission",
+		French:  "Refusée : auteur sous la permission write",
 	},
-	CheckNotReviewedDetail: {
-		English: "repo-settings runs a dry run only for a pull request from a branch of this repository, opened by a user with write, maintain or admin permission. It read no live setting for this one: review its changes under `.github/settings/` yourself before you merge.",
-		French:  "repo-settings ne lance une simulation que pour une demande de tirage depuis une branche de ce dépôt, ouverte par un utilisateur ayant la permission write, maintain ou admin. Il n'a lu aucun paramètre en vigueur pour celle-ci : examinez vous-même ses changements sous `.github/settings/` avant de fusionner.",
+	CheckTitleRefusedNoTrust: {
+		English: "Refused: could not verify the pull request",
+		French:  "Refusée : impossible de vérifier la demande de tirage",
+	},
+	CheckRefusedDetail: {
+		English: "repo-settings accepts a settings change only from a pull request opened from a branch of this repository by a user with write, maintain or admin permission. It read no live setting and refuses this pull request, and no re-run or command changes that: a maintainer who wants this change opens it again from a branch of this repository.",
+		French:  "repo-settings n'accepte un changement de paramètres que d'une demande de tirage ouverte depuis une branche de ce dépôt par un utilisateur ayant la permission write, maintain ou admin. Il n'a lu aucun paramètre en vigueur et refuse cette demande de tirage, et aucune relance ni commande n'y change rien : un responsable qui veut ce changement l'ouvre de nouveau depuis une branche de ce dépôt.",
 	},
 	CheckTitleSettingsMatch: {
 		English: "Settings already match",
