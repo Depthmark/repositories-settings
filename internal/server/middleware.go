@@ -89,13 +89,13 @@ func accessLogMiddleware(log *slog.Logger) func(http.Handler) http.Handler {
 			}
 			log.LogAttrs(r.Context(), level, "http",
 				slog.String("method", r.Method),
-				slog.String("path", r.URL.Path),
+				slog.String("path", logger.Clean(r.URL.Path)),
 				slog.Int("status", rec.status),
 				slog.String("trace_id", TraceIDFromContext(r.Context())),
 				slog.Int64("duration_ms", time.Since(start).Milliseconds()),
-				slog.String("remote_addr", clientIP(r)),
-				slog.String("user_agent", r.UserAgent()),
-				slog.String("query", r.URL.RawQuery),
+				slog.String("remote_addr", logger.Clean(clientIP(r))),
+				slog.String("user_agent", logger.Clean(r.UserAgent())),
+				slog.String("query", logger.Clean(r.URL.RawQuery)),
 				slog.Int64("bytes_in", r.ContentLength),
 			)
 		})

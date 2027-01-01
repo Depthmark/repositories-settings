@@ -18,6 +18,7 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/config"
 	"github.com/Depthmark/repositories-settings/internal/diff"
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
+	"github.com/Depthmark/repositories-settings/internal/logger"
 	"github.com/Depthmark/repositories-settings/internal/metrics"
 )
 
@@ -107,7 +108,7 @@ func (r *Reconciler) reconcile(
 	dryRun bool,
 	prefetched *Prefetched,
 ) (*Report, error) {
-	log := r.logger.With("owner", repo.Owner, "repo", repo.Name, "trigger", string(trigger))
+	log := r.logger.With("owner", logger.Clean(repo.Owner), "repo", logger.Clean(repo.Name), "trigger", string(trigger))
 	start := time.Now()
 	rep := &Report{
 		Repo:      repo,
@@ -115,7 +116,7 @@ func (r *Reconciler) reconcile(
 		Trigger:   trigger,
 		DryRun:    dryRun,
 	}
-	log.Info("reconcile start", "dry_run", dryRun)
+	log.Info("reconcile start", slog.Bool("dry_run", dryRun))
 
 	settings := res.Desired()
 
