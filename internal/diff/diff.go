@@ -48,20 +48,15 @@ type Diff struct {
 // Fields deep-compares two maps and returns field-level changes. Keys in
 // current but not in desired are ignored — managed only what is set.
 func Fields(current, desired map[string]any, prefix string) []FieldChange {
-	keys := unionKeys(current, desired)
-	out := make([]FieldChange, 0, len(keys))
-	for _, k := range keys {
+	out := make([]FieldChange, 0, len(desired))
+	for _, k := range sortedKeys(desired) {
 		path := k
 		if prefix != "" {
 			path = prefix + "." + k
 		}
 		curV, curOK := current[k]
-		desV, desOK := desired[k]
+		desV := desired[k]
 
-		if !desOK {
-			// Unmanaged: don't report.
-			continue
-		}
 		if !curOK {
 			out = append(out, FieldChange{Path: path, From: nil, To: desV})
 			continue
@@ -94,7 +89,7 @@ func NamedList(resource string, current, desired []map[string]any, keyField stri
 	curIdx := indexBy(current, keyField)
 	desIdx := indexBy(desired, keyField)
 
-	results := make([]Diff, 0, len(curIdx)+len(desIdx))
+	results := make([]Diff, 0, len(desIdx))
 
 	// Creates (in desired, not in current).
 	for _, key := range sortedKeys(desIdx) {
@@ -211,22 +206,6 @@ func ToMaps[T any](items []T) ([]map[string]any, error) {
 }
 
 // internals
-
-func unionKeys(a, b map[string]any) []string {
-	seen := make(map[string]struct{}, len(a)+len(b))
-	for k := range a {
-		seen[k] = struct{}{}
-	}
-	for k := range b {
-		seen[k] = struct{}{}
-	}
-	out := make([]string, 0, len(seen))
-	for k := range seen {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
 
 func sortedKeys[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))

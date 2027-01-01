@@ -10,6 +10,7 @@ import (
 	"github.com/Depthmark/repositories-settings/internal/config"
 	"github.com/Depthmark/repositories-settings/internal/ghapi"
 	"github.com/Depthmark/repositories-settings/internal/ghclient"
+	"github.com/Depthmark/repositories-settings/internal/logger"
 	"github.com/Depthmark/repositories-settings/internal/metrics"
 )
 
@@ -87,7 +88,7 @@ func authorizeOIDC(r *http.Request, d Deps, bearer string) (caller, bool) {
 	// with extra steps. VerifyGitHub refuses that case for us.
 	identity, err := d.OIDC.VerifyGitHub(r.Context(), bearer)
 	if err != nil {
-		d.Logger.Warn("oidc token rejected", "error", err,
+		d.Logger.Warn("oidc token rejected", "error", logger.Clean(err.Error()),
 			"trace_id", TraceIDFromContext(r.Context()))
 		return caller{}, false
 	}
@@ -118,7 +119,7 @@ func requireApply(w http.ResponseWriter, r *http.Request, d Deps, c caller, repo
 	ctx := ghclient.WithCall(r.Context(), ghclient.PriorityMergeApply, repo.Owner, ghapi.RouteRepo)
 	metadata, _, err := d.Client.GH().Repositories.Get(ctx, repo.Owner, repo.Name)
 	if err != nil {
-		d.Logger.Warn("cannot verify workflow apply scope", "repo", repo.String(), "error", err)
+		d.Logger.Warn("cannot verify workflow apply scope", "repo", logger.Clean(repo.String()), "error", err)
 		writeAPIError(w, r, d, errRepositoryUnverifiable, nil)
 		return false
 	}
@@ -156,7 +157,7 @@ func requireScope(w http.ResponseWriter, r *http.Request, d Deps, c caller, repo
 		return true
 	}
 	d.Logger.Warn("caller is not scoped to the requested repository",
-		"credential", c.Kind, "scope", c.Repository, "requested", repo.String(),
+		"credential", c.Kind, "scope", logger.Clean(c.Repository), "requested", logger.Clean(repo.String()),
 		"trace_id", TraceIDFromContext(r.Context()))
 	metrics.AuthorizationsTotal.WithLabelValues(c.Kind, "wrong_repository").Inc()
 	writeAPIError(w, r, d, errRepositoryOutOfScope, nil, c.Repository)
