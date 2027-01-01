@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.2](https://github.com/Depthmark/repositories-settings/compare/v0.1.1...v0.1.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* check re-runs look the pull request up and refusals fail ([#55](https://github.com/Depthmark/repositories-settings/issues/55)) ([086e2f9](https://github.com/Depthmark/repositories-settings/commit/086e2f9018fc18fdcb0512dd5f46102d85003194))
+* escape attacker-controlled values in bot-rendered Markdown ([#52](https://github.com/Depthmark/repositories-settings/issues/52)) ([1a703ee](https://github.com/Depthmark/repositories-settings/commit/1a703ee69807d8b722c5727176586e4c09aac1d5))
+* resolve the open code scanning alerts ([#54](https://github.com/Depthmark/repositories-settings/issues/54)) ([d241229](https://github.com/Depthmark/repositories-settings/commit/d24122974ed21948bef152dbf7441794caabee89))
+
 ## [0.1.1](https://github.com/Depthmark/repositories-settings/compare/v0.1.0...v0.1.1) (2026-12-25)
 
 
